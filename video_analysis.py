@@ -41,11 +41,7 @@ def analyze_fight_video(video_bytes, suffix, sample_fps=2, max_seconds=60, confi
                 for subject, pose, pose_conf in zip(ids, points, conf):
                     people += 1
                     def p(i): return pose[i] if pose_conf[i] >= .35 else np.array([np.nan, np.nan])
-                    wrists = []
-                    if stance == "Orthodox":
-                        wrists = np.nanmean(np.array([p(10)]), axis=0)
-                    if stance == "Southpaw":
-                        wrists = np.nanmean(np.array([p(9)]), axis=0)
+                    wrists = np.nanmean(np.array([p(9), p(10)]), axis=0)
                     activity = np.nan
                     if subject in prior and not np.any(np.isnan(wrists)):
                         old_time, old_wrists = prior[subject]; activity = float(np.linalg.norm(wrists-old_wrists)/(timestamp-old_time)) if timestamp > old_time and not np.any(np.isnan(old_wrists)) else np.nan
