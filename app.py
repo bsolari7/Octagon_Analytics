@@ -200,12 +200,6 @@ def footage_analysis():
 def decisions_conclusion():
     st.title("Decisions, Reflection, and Conclusions")
 
-    st.header("Decisions and Reflection")
-    st.write(
-        "The summary below gives the major project choices at a glance. "
-        "Open a decision card for the alternatives, reasoning, future revision, "
-        "and AI-checking details."
-    )
 
     decisions = [
         {
@@ -369,7 +363,7 @@ def decisions_conclusion():
         },
     ]
 
-    st.subheader("Decision details")
+    st.subheader("Decision details and Reflection")
     for number, item in enumerate(decisions, start=1):
         st.markdown(f"### {number}. {item['Decision']}")
         choice, rationale = st.columns(2)
