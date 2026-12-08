@@ -199,14 +199,7 @@ def footage_analysis():
 
 def decisions_conclusion():
     st.title("Decisions, Reflection, and Conclusions")
-
-    st.header("Decisions and Reflection")
-    st.write(
-        "The summary below gives the major project choices at a glance. "
-        "Open a decision card for the alternatives, reasoning, future revision, "
-        "and AI-checking details."
-    )
-
+)
     decisions = [
         {
             "Decision": "Data sources",
@@ -377,7 +370,6 @@ def decisions_conclusion():
 
     st.subheader("Project decisions at a glance")
     st.table(summary.style.hide(axis="index"))
-    st.caption("Each decision is explained in full below. All details are visible without opening dropdowns.")
 
     st.subheader("Decision details")
     for number, item in enumerate(decisions, start=1):
