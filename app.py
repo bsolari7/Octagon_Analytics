@@ -89,7 +89,7 @@ def data_eda():
     <style>
       .provenance-table {{width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:.45rem;}}
       .provenance-table th, .provenance-table td {{box-sizing:border-box; padding:.72rem .78rem; border:1px solid #4a4a4a; text-align:left; vertical-align:top; overflow-wrap:break-word; white-space:normal; line-height:1.38; font-size:.94rem;}}
-      .provenance-table th {{background:#2d2c29; font-weight:700;}}
+      .provenance-table th {{background:var(--secondary-background-color, #f0f2f6) !important; color:var(--text-color, #31333f) !important; font-weight:700;}}
       .provenance-table th:nth-child(1) {{width:15%;}} .provenance-table th:nth-child(2) {{width:25%;}}
       .provenance-table th:nth-child(3) {{width:25%;}} .provenance-table th:nth-child(4) {{width:35%;}}
     </style>
