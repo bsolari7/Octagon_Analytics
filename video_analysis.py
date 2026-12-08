@@ -10,7 +10,7 @@ def angle(a, b, c):
     ba, bc = a - b, c - b; denominator = np.linalg.norm(ba) * np.linalg.norm(bc)
     return np.nan if denominator == 0 else float(np.degrees(np.arccos(np.clip(np.dot(ba, bc) / denominator, -1, 1))))
 
-def analyze_fight_video(video_bytes, suffix, sample_fps=2, max_seconds=60, confidence=.5):
+def analyze_fight_video(video_bytes, suffix, sample_fps=2, max_seconds=60, confidence=.5, stance):
     try:
         import cv2
         from ultralytics import YOLO
@@ -25,7 +25,7 @@ def analyze_fight_video(video_bytes, suffix, sample_fps=2, max_seconds=60, confi
         step, maximum = max(1, round(fps / sample_fps)), min(total, int(max_seconds * fps))
         writer = cv2.VideoWriter(str(result_path), cv2.VideoWriter_fourcc(*"mp4v"), fps / step, (width, height))
         if not writer.isOpened(): raise RuntimeError("Could not write the annotated video.")
-        model = YOLO("yolo11n-pose.pt")
+        model = YOLO("yolo26n-pose.pt") # older model was used; this is the most recent pre-trained model
         prior, rows, sampled, detected, people, frame = {}, [], 0, 0, 0, 0
         while frame < maximum:
             ok, image = capture.read()
@@ -41,7 +41,11 @@ def analyze_fight_video(video_bytes, suffix, sample_fps=2, max_seconds=60, confi
                 for subject, pose, pose_conf in zip(ids, points, conf):
                     people += 1
                     def p(i): return pose[i] if pose_conf[i] >= .35 else np.array([np.nan, np.nan])
-                    wrists = np.nanmean(np.array([p(9),p(10)]), axis=0)
+                    wrists = []
+                    if stance == "Orthodox":
+                        wrists = np.nanmean(np.array([p(10)]), axis=0)
+                    if stance == "Southpaw":
+                        wrists = np.nanmean(np.array([p(9)]), axis=0)
                     activity = np.nan
                     if subject in prior and not np.any(np.isnan(wrists)):
                         old_time, old_wrists = prior[subject]; activity = float(np.linalg.norm(wrists-old_wrists)/(timestamp-old_time)) if timestamp > old_time and not np.any(np.isnan(old_wrists)) else np.nan

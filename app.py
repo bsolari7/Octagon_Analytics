@@ -43,6 +43,42 @@ CASE_STUDIES = {
             "KO/TKO?": "Yes", "Submission?": "No", "Lasted 10+ minutes?": "Yes — Round 5",
         },
     },
+    "Maddalena vs. Holland - September 16 2023 (Clip 1)": { # clip that appears in beginning of fight (about 1:50 into original video)
+        "video_path": "assets/videos/welterweight_clip1.mp4",
+        "fighter_a": "Jack Della Maddalena",
+        "fighter_b": "Kevin Holland",
+        "event_date": pd.Timestamp("2023-09-16").date(),
+        "scheduled_rounds": 3,
+        "actual_result": "Jack Della Maddalena defeated Kevin Holland by decision.",
+        "ground_truth": {
+            "Winner": "Jack Della Maddalena", "Finish before decision": "No",
+            "KO/TKO": "No", "Submission?": "No", "Lasted 10+ minutes?": "Yes - Round 3",
+        },
+    },
+    "Maddalena vs. Holland - September 16 2023 (Clip 2)": { # clip that appears midway (about 4:00 into original video)
+            "video_path": "assets/videos/welterweight_clip2.mp4",
+            "fighter_a": "Jack Della Maddalena",
+            "fighter_b": "Kevin Holland",
+            "event_date": pd.Timestamp("2023-09-16").date(),
+            "scheduled_rounds": 3,
+            "actual_result": "Jack Della Maddalena defeated Kevin Holland by decision.",
+            "ground_truth": {
+                "Winner": "Jack Della Maddalena", "Finish before decision": "No",
+                "KO/TKO": "No", "Submission?": "No", "Lasted 10+ minutes?": "Yes - Round 3",
+            },
+        },
+    "Maddalena vs. Holland - September 16 2023 (Clip 3)": { # clip that appears midway (about 6:38 into original video)
+            "video_path": "assets/videos/welterweight_clip3.mp4",
+            "fighter_a": "Jack Della Maddalena",
+            "fighter_b": "Kevin Holland",
+            "event_date": pd.Timestamp("2023-09-16").date(),
+            "scheduled_rounds": 3,
+            "actual_result": "Jack Della Maddalena defeated Kevin Holland by decision.",
+            "ground_truth": {
+                "Winner": "Jack Della Maddalena", "Finish before decision": "No",
+                "KO/TKO": "No", "Submission?": "No", "Lasted 10+ minutes?": "Yes - Round 3",
+            },
+        },
 }
 st.set_page_config(page_title="Octagon Analytics", page_icon="🥊", layout="wide")
 st.markdown("""<style>.block-container{max-width:1200px;padding-top:2rem}.hero{background:linear-gradient(110deg,#121826,#9b111e);border-radius:20px;color:#fff;padding:2.2rem 2.5rem;margin-bottom:1.4rem}.hero h1{margin:0;font-size:2.35rem}.hero p{opacity:.9;margin:.55rem 0 0}</style>""",unsafe_allow_html=True)
