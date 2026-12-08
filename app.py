@@ -199,7 +199,6 @@ def footage_analysis():
 
 def decisions_conclusion():
     st.title("Decisions, Reflection, and Conclusions")
-)
     decisions = [
         {
             "Decision": "Data sources",
