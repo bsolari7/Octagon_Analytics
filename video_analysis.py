@@ -10,7 +10,7 @@ def angle(a, b, c):
     ba, bc = a - b, c - b; denominator = np.linalg.norm(ba) * np.linalg.norm(bc)
     return np.nan if denominator == 0 else float(np.degrees(np.arccos(np.clip(np.dot(ba, bc) / denominator, -1, 1))))
 
-def analyze_fight_video(video_bytes, suffix, sample_fps=2, max_seconds=60, confidence=.5, stance):
+def analyze_fight_video(video_bytes, suffix, sample_fps=2, max_seconds=60, confidence=.5):
     try:
         import cv2
         from ultralytics import YOLO
