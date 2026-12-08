@@ -103,7 +103,7 @@ def overview():
     st.header("Introduction")
     st.markdown("""UFC outcomes are difficult to predict because opponents differ in style, experience, size, recent form, and context that is not directly observed in public records. This project asks what can be predicted from information that would have been available **before** a bout. We combine historical UFC bout statistics with fighter biography fields to create lagged, pre-fight features and evaluate models chronologically.
 
-Our primary question is which fighter is more likely to win a hypothetical matchup. We also test four bout-level questions about finish type and duration. Logistic regression provides an interpretable benchmark, while gradient boosting allows limited nonlinear relationships. The interactive matchup tool applies only the primary winner model; the remaining questions are evaluated as report results.
+Our primary question is which fighter is more likely to win a hypothetical matchup. We also test four bout-level questions about finish type and duration. Logistic regression provides an interpretable benchmark, while gradient boosting and random forest capture nonlinear relationships in different ways. The interactive matchup tool applies all five trained questions to a selected matchup.
 
 Across questions, the site emphasizes held-out performance and uncertainty rather than treating a probability as a guarantee. The footage tab is a separate feasibility study: YOLO can estimate 2D pose from uploaded clips, but those video metrics are not yet validated features in the outcome models.""")
     st.header("Questions and headline results")
@@ -121,23 +121,12 @@ def data_eda():
         bio_note=("Joined using stable fighter IDs built from cleaned name plus date of birth; duplicate names are resolved from their UFC division. This biography file was scraped in Sep 2023, "
                   f"so height, reach, or age are missing for {d['Test bio missing %']:.1f}% of test-period rows "
                   f"versus {d['Train bio missing %']:.1f}% of training rows. Missing values are filled with training medians.")
-    st.markdown(f"""
-    <style>
-      .provenance-table {{width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:.45rem;}}
-      .provenance-table th, .provenance-table td {{box-sizing:border-box; padding:.72rem .78rem; border:1px solid #4a4a4a; text-align:left; vertical-align:top; overflow-wrap:break-word; white-space:normal; line-height:1.38; font-size:.94rem;}}
-      .provenance-table th {{background:#2d2c29; font-weight:700;}}
-      .provenance-table th:nth-child(1) {{width:15%;}} .provenance-table th:nth-child(2) {{width:25%;}}
-      .provenance-table th:nth-child(3) {{width:25%;}} .provenance-table th:nth-child(4) {{width:35%;}}
-    </style>
-    <table class="provenance-table">
-      <thead><tr><th>File</th><th>Observational unit</th><th>Contents</th><th>Role in report</th></tr></thead>
-      <tbody>
-        <tr><td>merged_stats_n_scorecards.csv</td><td>One completed UFC bout, with red/blue results and in-fight statistics</td><td>Historical bout outcomes and detailed statistics</td><td>All five outcome targets and lagged career features</td></tr>
-        <tr><td>fighters_raw.csv</td><td>One fighter profile</td><td>Height, reach, listed weight, stance, DOB</td><td>{bio_note}</td></tr>
-        <tr><td>events_raw.csv, odds_raw.csv, SCORECARDS.csv</td><td>Event, market, and scorecard records</td><td>Supplementary project sources</td><td>Retained for exploration; odds excluded from primary prediction</td></tr>
-      </tbody>
-    </table>
-    """,unsafe_allow_html=True)
+    sources=pd.DataFrame([
+        ["merged_stats_n_scorecards.csv","One completed UFC bout, with red/blue results and in-fight statistics","Historical bout outcomes and detailed statistics","All five outcome targets and lagged career features"],
+        ["fighters_raw.csv","One fighter profile","Height, reach, listed weight, stance, DOB",bio_note],
+        ["events_raw.csv, odds_raw.csv, SCORECARDS.csv","Event, market, and scorecard records","Supplementary project sources","Retained for exploration; odds excluded from primary prediction"],
+    ],columns=["File","Observational unit","Contents","Role in report"])
+    st.table(sources.style.hide(axis="index"))
     st.caption("Source repositories: 1. https://github.com/jansen88/ufc-data/tree/master/data 2. https://github.com/komaksym/UFC-DataLab/tree/main/data")
     st.subheader("Data integration and preparation")
     debut_note="Excluded bouts where either fighter had no prior UFC bout before modeling."
@@ -172,7 +161,7 @@ def data_eda():
     st.dataframe(missing,hide_index=True,use_container_width=True,column_config={c:st.column_config.NumberColumn(format="%.1f") for c in missing_columns});st.markdown("Key limitations include incomplete biography fields, inconsistent name spellings, missing in-fight values, public-record coverage, and unobserved camp, injury, weigh-in, or strategy context.")
 
 def predictive_questions():
-    st.title("Predictive questions: design, implementation, and results");st.write("All approaches use the same chronological holdout. Each question compares a constant-probability baseline, Logistic Regression, and Gradient Boosting on held-out data.")
+    st.title("Predictive questions: design, implementation, and results");st.write("All approaches use the same chronological holdout. Each question compares a constant-probability baseline, Logistic Regression, Gradient Boosting, and Random Forest on held-out data.")
     results=data["scores"].copy()
     for column in ["Accuracy","ROC AUC","Brier score"]:results[column]=results[column].map(lambda x:f"{x:.3f}")
     results["Positive rate"]=results["Positive rate"].map(lambda x:f"{x:.1%}")
@@ -184,7 +173,7 @@ def predictive_questions():
         st.markdown("**Design and implementation.** Time-based splitting simulates predicting later bouts from earlier data. Median imputation and scaling occur inside model pipelines after splitting to prevent test-data leakage.")
         st.table(results.loc[results.Question.eq(detail["title"])].style.hide(axis="index"))
         st.markdown("**Interpretation and limits.** These results estimate prediction from available historical UFC records only. They cannot establish causes and may shift across eras or competition levels.")
-    st.subheader("Approaches tried and retained");st.markdown("The baseline tests whether models beat a constant historical rate. Logistic Regression is the interpretable linear benchmark. Gradient Boosting captures modest nonlinear effects and interactions. Betting odds were considered but excluded from the primary models because the project aims to evaluate athlete-history information rather than reproduce market expectations.")
+    st.subheader("Approaches tried and retained");st.markdown("The baseline tests whether models beat a constant historical rate. Logistic Regression is the interpretable linear benchmark. Gradient Boosting captures modest nonlinear effects and interactions by adding shallow trees sequentially. Random Forest averages many regularized trees trained on bootstrap samples, providing a second nonlinear check. Betting odds were considered but excluded from the primary models because the project aims to evaluate athlete-history information rather than reproduce market expectations.")
 
 def matchup_predictor():
     st.title("Interactive matchup predictor");st.caption("All five questions use the selected fighters and only data from before the selected date.")
@@ -201,7 +190,7 @@ def matchup_predictor():
         evaluation_note=f"The probabilities below use models trained only before the {data['cutoff']:%B %d, %Y} cutoff, so this is a genuine held-out evaluation case." if case.get("use_heldout_models") else "The model is shown for exploration only; it was fit using the full supplied history, including this historical event."
         st.info(f"**Historical case-study result:** {case['actual_result']} {evaluation_note}")
         st.dataframe(pd.DataFrame({"Question":case["ground_truth"].keys(),"Ground truth":case["ground_truth"].values()}),hide_index=True,use_container_width=True)
-    model_choice=st.radio("Prediction model",["Logistic regression","Gradient boosting"],horizontal=True,help="The report compares both approaches on a chronological held-out test set. Choose either approach to see all five live probabilities.")
+    model_choice=st.radio("Prediction model",["Logistic regression","Gradient boosting","Random forest"],horizontal=True,help="The report compares all three approaches on a chronological held-out test set. Choose one to see all five live probabilities.")
     winner,finish,ko,submission,long=st.tabs(["1. Winner","2. Finish","3. KO/TKO","4. Submission","5. Duration"])
     with winner:
         p=prediction["winner"][model_choice];x,y,z=st.columns([1,.4,1]);x.metric(a,pct(p),"estimated win probability");y.markdown("### vs.");z.metric(b,pct(1-p),"estimated win probability");st.progress(int(p*100),text=f"{a}: {p:.1%}   |   {b}: {1-p:.1%}");st.caption("Positive outcome: Fighter A wins the bout.")
@@ -212,7 +201,7 @@ def matchup_predictor():
     labels={"pre_bouts":"UFC bouts","pre_win_pct":"Smoothed win rate","last_3_win_pct":"Last 3 fight win rate","age":"Age","height_inches":"Height (in.)","reach_inches":"Reach (in.)","pre_sig_str_landed_avg":"Avg. significant strikes landed","pre_td_landed_avg":"Avg. takedowns landed","pre_knockdowns_avg":"Avg. knockdowns","pre_sub_att_avg":"Avg. submission attempts","pre_ctrl_seconds_avg":"Avg. control time (sec.)","days_since_last_fight":"Days since last fight","strikes_absorbed_per_minute":"Significant strikes absorbed per minute","takedown_defense_pct":"Takedown defense"}
     profile=pd.DataFrame({"Feature":labels.values(),a:[prediction["a"].get(x) for x in labels],b:[prediction["b"].get(x) for x in labels]})
     for col in [a,b]:profile[col]=["Not available" if pd.isna(value) else f"{value:.1%}" if feature in ["pre_win_pct","last_3_win_pct"] else f"{value:.1f}%" if feature=="takedown_defense_pct" else f"{value:.0f}" if feature=="pre_bouts" else f"{value:.2f}" for value,feature in zip(profile[col],labels)]
-    st.subheader("Pre-fight profile used by the models");st.dataframe(profile,hide_index=True,use_container_width=True);st.warning("Educational estimate from historical patterns, not betting advice or a guaranteed outcome.")
+    st.subheader("Pre-fight profile used by the models");st.table(profile.style.hide(axis="index"));st.warning("Educational estimate from historical patterns, not betting advice or a guaranteed outcome.")
 
 def footage_analysis():
     st.title("YOLO pose feasibility study");st.markdown("This page tests whether usable 2D pose information can be extracted from fight video. It is not connected to outcome models because the project does not have a consistently labeled, held-out fight-video dataset.")
@@ -372,16 +361,16 @@ def decisions_conclusion():
             "Decision": "Models and baseline",
             "Alternatives": (
                 "Use one model; use a complex deep-learning model; compare a "
-                "baseline, Logistic Regression, and Gradient Boosting."
+                "baseline, Logistic Regression, Gradient Boosting, and Random Forest."
             ),
             "Choice": (
                 "Compared a constant-probability baseline with Logistic Regression "
-                "and Gradient Boosting for every question."
+                "Gradient Boosting, and Random Forest for every question."
             ),
             "Why": (
                 "The baseline shows whether a model learns beyond the historical rate. "
-                "Logistic Regression is interpretable, while Gradient Boosting can "
-                "capture nonlinear patterns."
+                "Logistic Regression is interpretable, while Gradient Boosting and "
+                "Random Forest can capture nonlinear patterns."
             ),
             "Again?": (
                 "Yes. We would tune hyperparameters with time-aware validation "
