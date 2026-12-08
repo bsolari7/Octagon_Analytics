@@ -328,7 +328,7 @@ def decisions_conclusion():
                 "baseline, Logistic Regression, Gradient Boosting, and Random Forest."
             ),
             "Choice": (
-                "Compared a constant-probability baseline with Logistic Regression "
+                "Compared a constant-probability baseline with Logistic Regression, "
                 "Gradient Boosting, and Random Forest for every question."
             ),
             "Why": (
@@ -375,21 +375,23 @@ def decisions_conclusion():
         columns={"Again?": "Would we make this choice again?"}
     )
 
-    st.subheader("Decision Details")
+    st.subheader("Project decisions at a glance")
+    st.table(summary.style.hide(axis="index"))
+    st.caption("Each decision is explained in full below. All details are visible without opening dropdowns.")
 
-    for item in decisions:
-        with st.expander(item["Decision"]):
+    st.subheader("Decision details")
+    for number, item in enumerate(decisions, start=1):
+        st.markdown(f"### {number}. {item['Decision']}")
+        choice, rationale = st.columns(2)
+        with choice:
             st.markdown(f"**Choice**  \n{item['Choice']}")
-            st.markdown(
-                f"**Alternatives considered**  \n{item['Alternatives']}"
-            )
+        with rationale:
             st.markdown(f"**Why we chose it**  \n{item['Why']}")
-            st.markdown(
-                f"**Would we make this choice again?**  \n{item['Again?']}"
-            )
-            st.markdown(
-                f"**AI suggestion and how we checked it**  \n{item['AI check']}"
-            )
+        st.markdown(f"**Alternatives considered.** {item['Alternatives']}")
+        st.markdown(f"**Would we make this choice again?** {item['Again?']}")
+        st.markdown(f"**AI suggestion and how we checked it.** {item['AI check']}")
+        if number < len(decisions):
+            st.divider()
 
     st.header("Discussion and Conclusions")
 
