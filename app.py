@@ -67,7 +67,7 @@ def overview():
     st.header("Introduction")
     st.markdown("""UFC outcomes are difficult to predict because opponents differ in style, experience, size, recent form, and context that is not directly observed in public records. This project asks what can be predicted from information that would have been available **before** a bout. We combine historical UFC bout statistics with fighter biography fields to create lagged, pre-fight features and evaluate models chronologically.
 
-Our primary question is which fighter is more likely to win a hypothetical matchup. We also test four bout-level questions about finish type and duration. Logistic regression provides an interpretable benchmark, while gradient boosting and random forest allow nonlinear relationships. The interactive matchup tool applies only the primary winner model; the remaining questions are evaluated as report results.
+Our primary question is which fighter is more likely to win a hypothetical matchup. We also test four bout-level questions about finish type and duration. Logistic regression provides an interpretable benchmark, while gradient boosting and random forest capture nonlinear relationships in different ways. The interactive matchup tool applies all five trained questions to a selected matchup.
 
 Across questions, the site emphasizes held-out performance and uncertainty rather than treating a probability as a guarantee. The footage tab is a separate feasibility study: YOLO can estimate 2D pose from uploaded clips, but those video metrics are not yet validated features in the outcome models.""")
     st.header("Questions and headline results")
@@ -137,7 +137,7 @@ def predictive_questions():
         st.markdown("**Design and implementation.** Time-based splitting simulates predicting later bouts from earlier data. Median imputation and scaling occur inside model pipelines after splitting to prevent test-data leakage.")
         st.table(results.loc[results.Question.eq(detail["title"])].style.hide(axis="index"))
         st.markdown("**Interpretation and limits.** These results estimate prediction from available historical UFC records only. They cannot establish causes and may shift across eras or competition levels.")
-    st.subheader("Approaches tried and retained");st.markdown("The baseline tests whether models beat a constant historical rate. Logistic Regression is the interpretable linear benchmark. Gradient Boosting captures modest nonlinear effects and interactions by adding shallow trees sequentially. Random Forest averages many deeper trees trained on bootstrap samples, which reduces variance and gives a second, independent nonlinear check. Betting odds were considered but excluded from the primary models because the project aims to evaluate athlete-history information rather than reproduce market expectations.")
+    st.subheader("Approaches tried and retained");st.markdown("The baseline tests whether models beat a constant historical rate. Logistic Regression is the interpretable linear benchmark. Gradient Boosting captures modest nonlinear effects and interactions by adding shallow trees sequentially. Random Forest averages many regularized trees trained on bootstrap samples, providing a second nonlinear check. Betting odds were considered but excluded from the primary models because the project aims to evaluate athlete-history information rather than reproduce market expectations.")
 
 def matchup_predictor():
     st.title("Interactive matchup predictor");st.caption("All five questions use the selected fighters and only data from before the selected date.")
@@ -154,7 +154,7 @@ def matchup_predictor():
         evaluation_note=f"The probabilities below use models trained only before the {data['cutoff']:%B %d, %Y} cutoff, so this is a genuine held-out evaluation case." if case.get("use_heldout_models") else "The model is shown for exploration only; it was fit using the full supplied history, including this historical event."
         st.info(f"**Historical case-study result:** {case['actual_result']} {evaluation_note}")
         st.dataframe(pd.DataFrame({"Question":case["ground_truth"].keys(),"Ground truth":case["ground_truth"].values()}),hide_index=True,use_container_width=True)
-    model_choice=st.radio("Prediction model",["Logistic regression","Gradient boosting","Random forest"],horizontal=True,help="The report compares all three approaches on a chronological held-out test set. Choose any approach to see all five live probabilities.")
+    model_choice=st.radio("Prediction model",["Logistic regression","Gradient boosting","Random forest"],horizontal=True,help="The report compares all three approaches on a chronological held-out test set. Choose one to see all five live probabilities.")
     winner,finish,ko,submission,long=st.tabs(["1. Winner","2. Finish","3. KO/TKO","4. Submission","5. Duration"])
     with winner:
         p=prediction["winner"][model_choice];x,y,z=st.columns([1,.4,1]);x.metric(a,pct(p),"estimated win probability");y.markdown("### vs.");z.metric(b,pct(1-p),"estimated win probability");st.progress(int(p*100),text=f"{a}: {p:.1%}   |   {b}: {1-p:.1%}");st.caption("Positive outcome: Fighter A wins the bout.")
@@ -328,13 +328,13 @@ def decisions_conclusion():
                 "baseline, Logistic Regression, Gradient Boosting, and Random Forest."
             ),
             "Choice": (
-                "Compared a constant-probability baseline with Logistic Regression, "
+                "Compared a constant-probability baseline with Logistic Regression "
                 "Gradient Boosting, and Random Forest for every question."
             ),
             "Why": (
                 "The baseline shows whether a model learns beyond the historical rate. "
                 "Logistic Regression is interpretable, while Gradient Boosting and "
-                "Random Forest can capture nonlinear patterns and interactions."
+                "Random Forest can capture nonlinear patterns."
             ),
             "Again?": (
                 "Yes. We would tune hyperparameters with time-aware validation "
