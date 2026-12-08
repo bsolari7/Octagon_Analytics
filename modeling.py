@@ -9,8 +9,10 @@ import re
 import unicodedata
 from copy import deepcopy
 from functools import lru_cache
+from hashlib import sha256
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
@@ -23,6 +25,10 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 
 ROOT = Path(__file__).resolve().parent
+MODEL_CACHE_PATH = ROOT / "model_artifacts.joblib"
+# Changing this value ensures deployment never reuses a cache trained before
+# Random Forest was added.
+MODEL_CACHE_VERSION = "fighter-ids-heldout-cases-random-forest-v2"
 STAT_COLUMNS = ["sig_str_landed", "td_landed", "knockdowns", "sub_att", "ctrl_seconds"]
 BASE_FEATURES = [
     "pre_bouts", "pre_win_pct", "last_3_win_pct", "age", "height_inches",
@@ -366,12 +372,13 @@ def _make_pipeline(features: list[str], categorical: list[str], kind: str) -> Pi
     elif kind == "forest":
         model = RandomForestClassifier(
             n_estimators=300, max_depth=8, min_samples_leaf=20,
-            max_features="sqrt", n_jobs=-1, random_state=42)
+            max_features="sqrt", n_jobs=-1, random_state=42,
+        )
     else:
         model = GradientBoostingClassifier(
             n_estimators=120, learning_rate=0.035, max_depth=2,
-            min_samples_leaf=18, subsample=0.8, random_state=42)
-    
+            min_samples_leaf=18, subsample=0.8, random_state=42,
+        )
     return Pipeline([("prep", preprocessor), ("model", model)])
 
 
@@ -383,8 +390,27 @@ def _score(target: pd.Series, probability: np.ndarray) -> dict:
     }
 
 
+def _model_cache_key() -> str:
+    """Invalidate the saved model bundle whenever either source CSV changes."""
+    digest = sha256(MODEL_CACHE_VERSION.encode())
+    for filename in ["merged_stats_n_scorecards.csv", "fighters_raw.csv"]:
+        with (ROOT / filename).open("rb") as source:
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+    return digest.hexdigest()
+
+
 @lru_cache(maxsize=1)
 def load_artifacts() -> dict:
+    cache_key = _model_cache_key()
+    if MODEL_CACHE_PATH.exists():
+        try:
+            cached = joblib.load(MODEL_CACHE_PATH)
+            if cached.get("cache_key") == cache_key:
+                return cached["artifacts"]
+        except Exception:
+            # An incompatible cache is safely replaced after the fresh retraining below.
+            pass
     raw, valid, history, bios = _build_history()
     fighter, fight = _build_tables(history)
     cutoff, _, _ = _chronological_split(fight)
@@ -396,7 +422,7 @@ def load_artifacts() -> dict:
         fitted = {
             "Logistic regression": _make_pipeline(detail["features"], detail["categorical"], "logistic"),
             "Gradient boosting": _make_pipeline(detail["features"], detail["categorical"], "tree"),
-            "Random forest": _make_pipeline(detail["features"], detail["categorical"], "forest")
+            "Random forest": _make_pipeline(detail["features"], detail["categorical"], "forest"),
         }
         baseline = np.repeat(train["target"].mean(), len(test))
         for name, model in fitted.items():
@@ -454,12 +480,18 @@ def load_artifacts() -> dict:
         "Test bio missing %": fighter.loc[fighter["event_date"] >= cutoff, "height_inches"].isna().mean() * 100,
         "Duplicate-name bouts resolved by division": int(history["identity_status"].eq("division_resolved").sum() / 2),
     }
-    return {
+    artifacts = {
         "raw": raw, "valid": valid, "history": history, "bios": bios,
         "fighter": fighter, "fight": fight, "scores": pd.DataFrame(scores),
         "live_models": live_models, "test_models": test_models, "names": names, "missing": missing,
         "diagnostics": diagnostics, "cutoff": cutoff,
     }
+    try:
+        joblib.dump({"cache_key": cache_key, "artifacts": artifacts}, MODEL_CACHE_PATH, compress=3)
+    except Exception:
+        # The app still works in environments where its deployment directory is read-only.
+        pass
+    return artifacts
 
 
 def _profile_at(artifacts: dict, fighter_id: str, when: pd.Timestamp) -> dict:
