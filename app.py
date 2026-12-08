@@ -85,23 +85,12 @@ def data_eda():
         bio_note=("Joined using stable fighter IDs built from cleaned name plus date of birth; duplicate names are resolved from their UFC division. This biography file was scraped in Sep 2023, "
                   f"so height, reach, or age are missing for {d['Test bio missing %']:.1f}% of test-period rows "
                   f"versus {d['Train bio missing %']:.1f}% of training rows. Missing values are filled with training medians.")
-    st.markdown(f"""
-    <style>
-      .provenance-table {{width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:.45rem;}}
-      .provenance-table th, .provenance-table td {{box-sizing:border-box; padding:.72rem .78rem; border:1px solid #4a4a4a; text-align:left; vertical-align:top; overflow-wrap:break-word; white-space:normal; line-height:1.38; font-size:.94rem;}}
-      .provenance-table th {{background:var(--secondary-background-color, #f0f2f6) !important; color:var(--text-color, #31333f) !important; font-weight:700;}}
-      .provenance-table th:nth-child(1) {{width:15%;}} .provenance-table th:nth-child(2) {{width:25%;}}
-      .provenance-table th:nth-child(3) {{width:25%;}} .provenance-table th:nth-child(4) {{width:35%;}}
-    </style>
-    <table class="provenance-table">
-      <thead><tr><th>File</th><th>Observational unit</th><th>Contents</th><th>Role in report</th></tr></thead>
-      <tbody>
-        <tr><td>merged_stats_n_scorecards.csv</td><td>One completed UFC bout, with red/blue results and in-fight statistics</td><td>Historical bout outcomes and detailed statistics</td><td>All five outcome targets and lagged career features</td></tr>
-        <tr><td>fighters_raw.csv</td><td>One fighter profile</td><td>Height, reach, listed weight, stance, DOB</td><td>{bio_note}</td></tr>
-        <tr><td>events_raw.csv, odds_raw.csv, SCORECARDS.csv</td><td>Event, market, and scorecard records</td><td>Supplementary project sources</td><td>Retained for exploration; odds excluded from primary prediction</td></tr>
-      </tbody>
-    </table>
-    """,unsafe_allow_html=True)
+    sources=pd.DataFrame([
+        ["merged_stats_n_scorecards.csv","One completed UFC bout, with red/blue results and in-fight statistics","Historical bout outcomes and detailed statistics","All five outcome targets and lagged career features"],
+        ["fighters_raw.csv","One fighter profile","Height, reach, listed weight, stance, DOB",bio_note],
+        ["events_raw.csv, odds_raw.csv, SCORECARDS.csv","Event, market, and scorecard records","Supplementary project sources","Retained for exploration; odds excluded from primary prediction"],
+    ],columns=["File","Observational unit","Contents","Role in report"])
+    st.table(sources.style.hide(axis="index"))
     st.caption("Source repositories: 1. https://github.com/jansen88/ufc-data/tree/master/data 2. https://github.com/komaksym/UFC-DataLab/tree/main/data")
     st.subheader("Data integration and preparation")
     debut_note="Excluded bouts where either fighter had no prior UFC bout before modeling."
