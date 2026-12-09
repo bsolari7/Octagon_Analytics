@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import altair as alt
+import joblib
 import pandas as pd
 import streamlit as st
 from modeling import QUESTIONS, load_artifacts, predict_matchup
@@ -19,6 +20,8 @@ TEAM_MEMBERS = [
 PROJECT_TITLE = "Octagon Analytics: What Can Historical UFC Data Predict?"
 TEAM_NAME = "Octagon Analytics"
 ROOT = Path(__file__).resolve().parent
+TRACK_FPS = 10
+FEATURED_RESULT_DIRECTORY = ROOT / "data" / "derived" / "featured"
 CASE_STUDIES = {
     "Kasanganay vs. Buckley — October 10, 2020": {
         "video_path": "assets/videos/kasanganay_vs_buckley_2020-10-10.mp4",
@@ -97,6 +100,25 @@ def pct(x): return "Not available" if pd.isna(x) else f"{x:.1%}"
 @st.cache_data(show_spinner=False)
 def read_case_study_video(path):
     return Path(path).read_bytes()
+
+
+@st.cache_data(show_spinner=False)
+def load_precomputed_featured_result(path: str):
+    """Restore a portable featured-video result created by precompute_footage.py."""
+    stored = joblib.load(path)
+    frame_keys = set(stored.get("_frames", []))
+    return {
+        key: pd.DataFrame(value) if key in frame_keys else value
+        for key, value in stored.items()
+        if key != "_frames"
+    }
+
+
+def featured_result_path(case_path: Path, sample: int, duration: int, confidence: float) -> Path:
+    """Filename shared with precompute_footage.py; cached clips always start at 0."""
+    return FEATURED_RESULT_DIRECTORY / (
+        f"{case_path.stem}__s{sample}_d{duration}_c{confidence}_t{TRACK_FPS}.joblib"
+    )
 
 
 @st.cache_data(show_spinner=False, max_entries=256)
@@ -364,10 +386,10 @@ def footage_analysis():
     clip = st.file_uploader("Or upload a fight clip", type=["mp4", "mov", "avi", "mkv"])
     left, right = st.columns(2)
     start_seconds = left.number_input("Start time in input video (seconds)", min_value=0.0, value=0.0)
-    duration = right.select_slider("Maximum seconds to analyze", options=[5, 10, 15, 30, 60, 120], value=15)
-    sample = left.select_slider("Saved pose samples per second", options=[2, 5, 10, 15, 30], value=15)
+    duration = right.select_slider("Maximum seconds to analyze", options=[5, 10, 15, 30, 60, 120], value=60)
+    sample = left.select_slider("Saved pose samples per second", options=[2, 5, 10], value=2)
     confidence = right.select_slider("Person detection confidence", options=[.3, .4, .5, .6], value=.5)
-    st.caption("Tracking processes every frame. The sampling setting controls saved poses and the overlay. Start with a short excerpt.")
+    st.caption("Featured cases at the default settings load precomputed results immediately. Other settings and uploads run YOLO at 10 frames per second and return a full annotated clip.")
     featured = st.button("Analyze featured case", disabled=featured_video is None)
     uploaded = st.button("Analyze uploaded clip", disabled=clip is None)
     if featured or uploaded:
@@ -376,12 +398,19 @@ def footage_analysis():
         suffix = case_path.suffix if featured else Path(clip.name).suffix
         st.session_state.pop("pose", None)
         try:
-            with st.spinner("Tracking poses and creating the excerpt..."):
-                st.session_state["pose"] = analyze_fight_video(
-                    video_bytes, suffix, sample, duration, confidence,
-                    start_seconds=start_seconds, video_id=video_id,
-                )
-                st.session_state.setdefault("in_fight_analyses", {})[video_id] = st.session_state["pose"]
+            cache_path = featured_result_path(case_path, sample, duration, confidence)
+            can_use_precompute = featured and start_seconds == 0 and cache_path.exists()
+            if can_use_precompute:
+                st.session_state["pose"] = dict(load_precomputed_featured_result(str(cache_path)))
+                st.session_state["pose"]["video_id"] = video_id
+                st.success("Loaded precomputed pose analysis for this featured case.")
+            else:
+                with st.spinner("Tracking poses and creating the excerpt..."):
+                    st.session_state["pose"] = analyze_fight_video(
+                        video_bytes, suffix, sample, duration, confidence,
+                        start_seconds=start_seconds, video_id=video_id, track_fps=TRACK_FPS,
+                    )
+            st.session_state.setdefault("in_fight_analyses", {})[video_id] = st.session_state["pose"]
         except Exception as error:
             st.error(f"Video analysis could not run: {error}")
     result = st.session_state.get("pose")
