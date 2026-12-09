@@ -249,6 +249,8 @@ def footage_analysis():
     a.metric("Seconds analyzed", f"{result['duration']:.1f}")
     b.metric("Saved frames", result["sampled"])
     c.metric("Detection rate", f"{result['detection_rate']:.0%}")
+    st.video(result["video"], format="video/mp4")
+    st.download_button("Download annotated excerpt", result["video"], f"{result['video_id']}_pose_overlay.mp4", "video/mp4")
     with st.expander("How to read the results", expanded=True):
         st.write("Each pose row represents one detected person in one saved frame. Each feature row describes one tracked person at that time. Each window row summarizes up to one second of that track within a reviewed segment.")
         st.markdown("#### Measurement guide")
@@ -271,8 +273,6 @@ def footage_analysis():
 - **Timing.** Use `sample_start_s` and `sample_end_s` to locate the actual observations. Window boundaries are nominal one-second bins, so a segment can occupy only part of a window. Check playback speed and split reviewed segments at every camera cut, identity error, or stance change before interpreting movement.
 - **Prediction.** These tables describe observed 2D movement. Establishing punch counts, successful defense, reaction time, or winner-prediction accuracy requires reviewed labels and evaluation. The matchup predictor uses historical statistics. The In-fight prediction page trains separate Random Forest and gradient boosting models on reviewed pose features.
 """)
-    st.video(result["video"], format="video/mp4")
-    st.download_button("Download annotated excerpt", result["video"], f"{result['video_id']}_pose_overlay.mp4", "video/mp4")
     st.dataframe(result["subjects"], hide_index=True, use_container_width=True)
     st.download_button("Download all joints and confidence", result["poses"].to_csv(index=False), f"{result['video_id']}_poses.csv", "text/csv")
     st.write("Review the overlay to identify fighters and stance. Split a segment at every camera cut, identity error, or stance change. Unlisted tracks and times are excluded when a review CSV is provided.")
