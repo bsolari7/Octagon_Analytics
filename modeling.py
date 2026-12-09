@@ -15,6 +15,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+import sklearn
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
@@ -193,6 +194,47 @@ def summarize_prior(earlier: pd.DataFrame, when: pd.Timestamp) -> dict:
     return profile
 
 
+def _prior_summaries(fighter_history: pd.DataFrame) -> list[dict]:
+    """Same values as summarize_prior for every date of one fighter, using NumPy arrays.
+
+    Rows are sorted by date, so the fights before a date are a prefix of the arrays.
+    This avoids thousands of small pandas operations during the cold-start rebuild.
+    """
+    dates = fighter_history["event_date"].to_numpy()
+    won = fighter_history["won_fight"].to_numpy(dtype=float)
+    stats = {column: fighter_history[column].to_numpy(dtype=float) for column in STAT_COLUMNS}
+    absorbed = fighter_history["sig_str_absorbed"].to_numpy(dtype=float)
+    duration = fighter_history["duration_seconds"].to_numpy(dtype=float)
+    td_landed = fighter_history["opponent_td_landed"].to_numpy(dtype=float)
+    td_attempted = fighter_history["opponent_td_attempted"].to_numpy(dtype=float)
+    absorbed_ok = ~np.isnan(absorbed) & ~np.isnan(duration) & (duration > 0)
+    td_ok = (~np.isnan(td_landed) & ~np.isnan(td_attempted) & (td_attempted >= 0)
+             & (td_landed >= 0) & (td_landed <= td_attempted))
+    summaries = []
+    for date, same_day in fighter_history.groupby("event_date", sort=True):
+        n = int(np.searchsorted(dates, date.to_datetime64(), side="left"))
+        profile = {"pre_bouts": n, "pre_win_pct": (won[:n].sum() + 1) / (n + 2)}
+        if n == 0:
+            profile["last_3_win_pct"] = 0.5
+            profile["days_since_last_fight"] = np.nan
+        else:
+            profile["last_3_win_pct"] = won[max(0, n - 3):n].mean()
+            profile["days_since_last_fight"] = (date - pd.Timestamp(dates[n - 1])).days
+        for column, values in stats.items():
+            earlier = values[:n][~np.isnan(values[:n])]
+            profile[f"pre_{column}_avg"] = earlier.mean() if len(earlier) else np.nan
+        keep = absorbed_ok[:n]
+        minutes = duration[:n][keep].sum() / 60
+        profile["strikes_absorbed_per_minute"] = absorbed[:n][keep].sum() / minutes if minutes > 0 else np.nan
+        keep = td_ok[:n]
+        attempts = td_attempted[:n][keep].sum()
+        profile["takedown_defense_pct"] = (
+            100 * (1 - td_landed[:n][keep].sum() / attempts) if attempts > 0 else np.nan
+        )
+        summaries.extend({"row_index": index, **profile} for index in same_day.index)
+    return summaries
+
+
 def _load_bios() -> pd.DataFrame:
     bios = pd.read_csv(ROOT / "fighters_raw.csv")
     bios.columns = bios.columns.str.strip().str.lower().str.replace(".", "", regex=False)
@@ -320,9 +362,7 @@ def _build_history() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
 
     summaries = []
     for _, fighter_history in history.groupby("fighter_id"):
-        for date, same_day in fighter_history.groupby("event_date", sort=True):
-            profile = summarize_prior(fighter_history.loc[fighter_history["event_date"] < date], date)
-            summaries.extend({"row_index": index, **profile} for index in same_day.index)
+        summaries.extend(_prior_summaries(fighter_history))
     history = history.join(pd.DataFrame(summaries).set_index("row_index"))
 
     history = history.merge(bios.drop(columns=["name", "fighter_key"]), on="fighter_id", how="left")
@@ -400,8 +440,10 @@ def _score(target: pd.Series, probability: np.ndarray) -> dict:
 
 
 def _model_cache_key() -> str:
-    """Invalidate the saved model bundle whenever either source CSV changes."""
-    digest = sha256(MODEL_CACHE_VERSION.encode())
+    """Invalidate the saved model bundle whenever either source CSV or scikit-learn's
+    minor version changes (pickled models cannot be read across sklearn versions)."""
+    sklearn_minor = ".".join(sklearn.__version__.split(".")[:2])
+    digest = sha256(f"{MODEL_CACHE_VERSION}|sklearn-{sklearn_minor}".encode())
     for filename in ["merged_stats_n_scorecards.csv", "fighters_raw.csv"]:
         with (ROOT / filename).open("rb") as source:
             for block in iter(lambda: source.read(1024 * 1024), b""):

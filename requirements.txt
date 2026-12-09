@@ -1,7 +1,7 @@
 streamlit>=1.40
 pandas>=2.1
 numpy>=1.26
-scikit-learn>=1.4
+scikit-learn>=1.8,<1.9
 ultralytics>=8.3
 opencv-python-headless>=4.9
 lap>=0.5.12

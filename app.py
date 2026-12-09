@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import altair as alt
+import joblib
 import pandas as pd
 import streamlit as st
 from modeling import QUESTIONS, load_artifacts, predict_matchup
@@ -59,6 +60,35 @@ def pct(x): return "Not available" if pd.isna(x) else f"{x:.1%}"
 @st.cache_data(show_spinner=False)
 def read_case_study_video(path):
     return Path(path).read_bytes()
+
+@st.cache_data(show_spinner=False,max_entries=256)
+def cached_prediction(a,b,event_date,scheduled_rounds,use_heldout_models):
+    # Same inputs give the same probabilities, so switching the model radio or tabs is instant.
+    return predict_matchup(a,b,event_date,scheduled_rounds,use_heldout_models=use_heldout_models)
+
+# YOLO tracks 10 frames per second instead of every frame (2.5-3x faster on 30 fps clips;
+# every sampled frame is still tracked). Featured cases are pre-computed by precompute_footage.py.
+TRACK_FPS=10
+FEATURED_RESULTS=ROOT/"data"/"derived"/"featured"
+def web_video_path(video_path):
+    # Smaller 720p copy for playback; YOLO still analyzes the original file.
+    web=ROOT/"assets"/"videos"/"web"/Path(video_path).name
+    return web if web.exists() else ROOT/video_path
+def featured_result_path(video_path,sample,duration,confidence):
+    return FEATURED_RESULTS/f"{Path(video_path).stem}__s{sample}_d{duration}_c{confidence}_t{TRACK_FPS}.joblib"
+
+def load_featured_result(path):
+    # Pre-computed result for a featured case; None means run YOLO live instead.
+    if not path.exists():return None
+    try:
+        result=joblib.load(path)
+        for key in result.pop("_frames",[]):result[key]=pd.DataFrame(result[key])
+        return result
+    except Exception:return None
+
+@st.cache_data(show_spinner=False,max_entries=4)
+def cached_pose_analysis(video_bytes,suffix,sample,duration,confidence,_progress=None):
+    return analyze_fight_video(video_bytes,suffix,sample,duration,confidence,track_fps=TRACK_FPS,progress=_progress)
 
 def overview():
     st.markdown(f"<div class='hero'><h1>{PROJECT_TITLE}</h1><p>An interactive DATA 3301 report using historical UFC results, fighter biographies, and an exploratory pose-analysis workflow.</p></div>",unsafe_allow_html=True)
@@ -129,7 +159,7 @@ METRICS={
     "ROC AUC":"how well the model ranks positive cases above negative ones (0.5 = no better than chance). Higher is better.",
     "Brier score":"mean squared error of the predicted probabilities. Lower is better.",
 }
-APPROACH_COLORS={"Baseline":"#9c9c9c","Logistic regression":"#257de0","Gradient boosting":"#f47230","Random forest":"#00b894"}
+APPROACH_COLORS={"Baseline":"#9c9c9c","Logistic regression":"#257de0","Gradient boosting":"#f47230","Random forest":"#52A311"}
 SHORT_QUESTION_LABELS=["1. Winner","2. Finish","3. KO/TKO","4. Submission","5. Duration"]
 def metric_chart(scores,metric):
     order=list(APPROACH_COLORS)
@@ -175,7 +205,7 @@ def matchup_predictor():
     with st.form("matchup"):
         left,right,date=st.columns([1,1,.75]);a=left.selectbox("Fighter A",names,index=ia);b=right.selectbox("Fighter B",names,index=ib);event_date=date.date_input("Hypothetical fight date",value=case["event_date"] if case else pd.Timestamp.today().date());scheduled_rounds=st.selectbox("Scheduled rounds",[3,5],index=[3,5].index(case["scheduled_rounds"]) if case else 0);st.form_submit_button("Predict matchup",type="primary",use_container_width=True)
     if a==b:st.warning("Choose two different fighters.");return
-    prediction=predict_matchup(a,b,event_date,scheduled_rounds,use_heldout_models=bool(case and case.get("use_heldout_models")));st.subheader(f"{a} vs. {b}")
+    prediction=cached_prediction(a,b,event_date,scheduled_rounds,bool(case and case.get("use_heldout_models")));st.subheader(f"{a} vs. {b}")
     if case:
         evaluation_note=f"The probabilities below use models trained only before the {data['cutoff']:%B %d, %Y} cutoff, so this is a genuine held-out evaluation case." if case.get("use_heldout_models") else "The model is shown for exploration only; it was fit using the full supplied history, including this historical event."
         st.info(f"**Historical case-study result:** {case['actual_result']} {evaluation_note}")
@@ -200,8 +230,8 @@ def footage_analysis():
     case=CASE_STUDIES[selected_case];case_path=ROOT/case["video_path"]
     featured_video=None
     if case_path.exists():
-        featured_video=read_case_study_video(case_path)
-        st.video(featured_video)
+        featured_video=case_path
+        st.video(str(web_video_path(case["video_path"])))
         st.caption(f"{case['fighter_a']} vs. {case['fighter_b']} — {case['event_date']:%B %d, %Y}. {case['actual_result']}")
     else:
         st.warning(f"Add `{case['video_path']}` to the repository to display this featured case study.")
@@ -210,10 +240,18 @@ def footage_analysis():
     analyze_featured=st.button("Analyze featured case with YOLO Pose",type="primary",disabled=featured_video is None)
     analyze_upload=st.button("Analyze uploaded video with YOLO Pose",disabled=clip is None)
     if analyze_featured or analyze_upload:
-        video_bytes=featured_video if analyze_featured else clip.getvalue()
-        suffix=".mp4" if analyze_featured else os.path.splitext(clip.name)[1]
+        saved=featured_result_path(case["video_path"],sample,duration,confidence) if analyze_featured else None
         try:
-            with st.spinner("Analyzing video..."):st.session_state["pose"]=analyze_fight_video(video_bytes,suffix,sample,duration,confidence);st.session_state["pose_name"]=f"{selected_case if analyze_featured else os.path.splitext(clip.name)[0]}_pose_overlay.mp4"
+            result=load_featured_result(saved) if saved is not None else None
+            if result is not None:
+                st.session_state["pose"]=result
+            else:
+                video_bytes=read_case_study_video(featured_video) if analyze_featured else clip.getvalue()
+                suffix=".mp4" if analyze_featured else os.path.splitext(clip.name)[1]
+                bar=st.progress(0.0,text="Running YOLO Pose...")
+                st.session_state["pose"]=cached_pose_analysis(video_bytes,suffix,sample,duration,confidence,_progress=lambda f:bar.progress(f,text=f"Running YOLO Pose... {f:.0%} of the excerpt"))
+                bar.empty()
+            st.session_state["pose_name"]=f"{selected_case if analyze_featured else os.path.splitext(clip.name)[0]}_pose_overlay.mp4"
         except Exception as error:st.error(f"Video analysis could not run: {error}")
     result=st.session_state.get("pose")
     if result:
