@@ -1,0 +1,11 @@
+video_id,track_id,start_s,end_s,fighter,stance
+kasanganay_vs_buckley_2020-10-10,1.0,0.0,5.0,Joaquin Buckley,unknown
+kasanganay_vs_buckley_2020-10-10,2.0,0.0,5.0,Impa Kasanganay,unknown
+adesanya_vs_pereira_2022-11-12,1.0,0.0,3.89,Alex Pereira,unknown
+adesanya_vs_pereira_2022-11-12,2.0,0.0,3.89,Israel Adesanya,unknown
+welterweight_clip1,1.0,0.0,5.0,Jack Della Maddalena,unknown
+welterweight_clip1,2.0,0.0,5.0,Kevin Holland,unknown
+welterweight_clip2,9.0,5.4,12.0,Kevin Holland,unknown
+welterweight_clip2,18.0,5.4,12.0,Jack Della Maddalena,unknown
+welterweight_clip3,1.0,0.0,6.0,Kevin Holland,unknown
+welterweight_clip3,2.0,0.0,6.0,Jack Della Maddalena,unknown

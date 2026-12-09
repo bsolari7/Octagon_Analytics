@@ -1,0 +1,6 @@
+video_id,bout_id,event_date,fighter_a,fighter_b,winner,cutoff_s,playback_speed,cutoff_verified,timing_verified
+kasanganay_vs_buckley_2020-10-10,2020-10-10__Impa Kasanganay__Joaquin Buckley,2020-10-10,Impa Kasanganay,Joaquin Buckley,Joaquin Buckley,5.1,1.0,True,True
+adesanya_vs_pereira_2022-11-12,2022-11-12__Alex Pereira__Israel Adesanya,2022-11-12,Israel Adesanya,Alex Pereira,Alex Pereira,3.89,1.0,True,True
+welterweight_clip1,2023-09-16__Jack Della Maddalena__Kevin Holland,2023-09-16,Jack Della Maddalena,Kevin Holland,Jack Della Maddalena,5.0,1.0,True,True
+welterweight_clip2,2023-09-16__Jack Della Maddalena__Kevin Holland,2023-09-16,Jack Della Maddalena,Kevin Holland,Jack Della Maddalena,12.0,1.0,True,True
+welterweight_clip3,2023-09-16__Jack Della Maddalena__Kevin Holland,2023-09-16,Jack Della Maddalena,Kevin Holland,Jack Della Maddalena,6.0,1.0,True,True
