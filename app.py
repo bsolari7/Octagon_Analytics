@@ -130,6 +130,18 @@ def predictive_questions():
     results=raw_results.copy()
     for column in ["Accuracy","ROC AUC","Brier score"]:results[column]=results[column].map(lambda x:f"{x:.3f}")
     results["Positive rate"]=results["Positive rate"].map(lambda x:f"{x:.1%}")
+    best=raw_results.loc[raw_results.groupby("Question")["ROC AUC"].idxmax()].set_index("Question")
+    short_titles={"win":"Winner","finish":"Finish","ko":"KO/TKO","submission":"Submission","long":"10+ minutes"}
+    st.subheader("Held-out results at a glance")
+    question_items=list(QUESTIONS.items())
+    for start in range(0,len(question_items),3):
+        cards=st.columns(3)
+        for card,(key,detail) in zip(cards,question_items[start:start+3]):
+            row=best.loc[detail["title"]]
+            card.markdown(f"**{short_titles[key]}**")
+            card.metric("Best ROC AUC",f"{row['ROC AUC']:.3f}")
+            card.caption(f"{row['Approach']}  |  Brier {row['Brier score']:.3f}  |  n = {int(row['Test rows']):,}")
+    st.caption("Each card identifies the strongest held-out approach by ROC AUC. Brier score measures probability accuracy, where lower is better.")
     st.subheader("Detailed model comparison by question")
     for key,detail in QUESTIONS.items():
         st.subheader(detail["title"])
