@@ -237,15 +237,11 @@ def encode_browser_video(source, destination):
 
 
 def analyze_fight_video(video_bytes, suffix, sample_fps=15, max_seconds=60, confidence=.5,
-                       *, start_seconds=0, video_id="clip", track_fps=None, progress=None):
-    """Track decoded frames; save poses and overlays at the requested rate.
+                       *, start_seconds=0, video_id="clip"):
+    """Track every decoded frame; save poses and overlays at the requested rate.
 
-    By default every decoded frame is tracked. ``track_fps`` (e.g. 10) tracks a
-    subset of frames instead, always including every sampled frame, which cuts
-    YOLO inference time for 30 fps footage. ``progress`` is an optional callable
-    receiving the completed fraction of the excerpt. Uses a fresh tracker per
-    call. Missing tracker IDs stay missing. The annotated output covers the
-    selected excerpt; CSV timestamps remain source-video times.
+    Uses a fresh tracker per call. Missing tracker IDs stay missing. The annotated
+    output covers the selected excerpt; CSV timestamps remain source-video times.
     """
     _ffmpeg_executable()
     import cv2
@@ -271,7 +267,6 @@ def analyze_fight_video(video_bytes, suffix, sample_fps=15, max_seconds=60, conf
             if not np.isfinite(fps) or fps <= 0 or min(width, height) <= 0:
                 raise ValueError("The video needs readable dimensions and frame rate.")
             step = max(1, round(fps / sample_fps))
-            track_step = 1 if track_fps is None else max(1, round(fps / track_fps))
             first = int(start_seconds * fps)
             last = int((start_seconds + max_seconds) * fps)
             # Sequential decoding gives an exact frame origin for CSV timestamps.
@@ -289,10 +284,6 @@ def analyze_fight_video(video_bytes, suffix, sample_fps=15, max_seconds=60, conf
                 if not ok:
                     break
                 decoded += 1
-                if progress is not None and decoded % 15 == 0:
-                    progress(min(1.0, decoded / max(1, last - first)))
-                if (frame_index - first) % step and (frame_index - first) % track_step:
-                    continue
                 output = model.track(image, persist=True, tracker="bytetrack.yaml", classes=[0], conf=confidence, verbose=False)[0]
                 if (frame_index - first) % step:
                     continue
@@ -331,5 +322,4 @@ def analyze_fight_video(video_bytes, suffix, sample_fps=15, max_seconds=60, conf
                 "sampled": sampled, "detection_rate": detected / sampled,
                 "people_per_sample": len(poses) / sampled, "duration": decoded / fps,
                 "source_fps": fps, "sample_fps": fps / step,
-                "track_fps": fps / track_step,
                 "start_seconds": first / fps, "video_id": video_id}
