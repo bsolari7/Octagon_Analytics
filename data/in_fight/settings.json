@@ -1,0 +1,5 @@
+{
+  "observation_seconds": 5,
+  "test_fraction": 0.25,
+  "join_history": true
+}
