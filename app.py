@@ -166,7 +166,6 @@ def predictive_questions():
     results=data["scores"].copy()
     for column in ["Accuracy","ROC AUC","Brier score"]:results[column]=results[column].map(lambda x:f"{x:.3f}")
     results["Positive rate"]=results["Positive rate"].map(lambda x:f"{x:.1%}")
-    st.subheader("Table 1. Held-out model comparison");st.table(results.style.hide(axis="index"));st.caption("ROC AUC measures probability ranking; Brier score measures probability accuracy, with lower values better. The baseline predicts the training positive rate for every test observation.")
     for key,detail in QUESTIONS.items():
         st.subheader(detail["title"])
         st.markdown(f"**Question and target.** {detail['description']} The positive class is **{detail['target']}**.")
