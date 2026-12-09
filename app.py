@@ -305,127 +305,6 @@ def footage_analysis():
     st.caption("Open In-fight prediction to review this clip, choose a pre-outcome cutoff, and add its features to the dedicated video-model dataset.")
 
 
-def decisions_conclusion():
-    st.title("Decisions, Reflection, and Conclusions")
-
-    st.header("Decisions and Reflection")
-    st.write(
-        "The summary below gives the major project choices at a glance. "
-        "Open a decision card for the alternatives, reasoning, future revision, "
-        "and AI-checking details."
-    )
-
-    decisions = [
-        {
-            "Decision": "Data sources",
-            "Alternatives": (
-                "Use one public UFC dataset; rely on betting odds; collect a "
-                "new video dataset before modeling."
-            ),
-            "Choice": (
-                "Combined detailed UFC bout statistics with fighter biography "
-                "data. Excluded betting odds from the main models."
-            ),
-            "Why": (
-                "Fight history plus age, height, reach, and weight adds pre-fight "
-                "context while keeping the model focused on fighter information "
-                "rather than market expectations."
-            ),
-            "Again?": (
-                "Yes. We would add independently collected pre-fight information "
-                "such as rankings, camp changes, or weigh-in data."
-            ),
-            "AI check": (
-                "AI suggested combining fight-history and biography data. We checked "
-                "normalized name joins and reviewed missing values after merging."
-            ),
-        },
-        {
-            "Decision": "Join key and preparation",
-            "Alternatives": (
-                "Join using raw names; manually match every name; drop all rows "
-                "missing biography information."
-            ),
-            "Choice": (
-                "Created normalized fighter-name keys by standardizing case, "
-                "punctuation, accents, and repeated spaces."
-            ),
-            "Why": (
-                "Raw names were inconsistent across files. Normalized keys retained "
-                "more usable records and produced a more reliable merge."
-            ),
-            "Again?": (
-                "Yes. With more time, we would manually audit ambiguous matches "
-                "and use permanent fighter IDs if available."
-            ),
-            "AI check": (
-                "AI suggested name normalization. We inspected unmatched and missing "
-                "biography fields after the merge."
-            ),
-        },
-        {
-            "Decision": "Prediction targets",
-            "Alternatives": (
-                "Predict only winner; predict exact method; predict continuous "
-                "fight duration."
-            ),
-            "Choice": (
-                "Used five classification targets: winner, finish, KO/TKO, "
-                "submission, and a 10-minute duration threshold."
-            ),
-            "Why": (
-                "The targets share a pre-fight UFC-prediction theme, are "
-                "interpretable, and can be consistently defined from the data."
-            ),
-            "Again?": (
-                "Mostly yes. We would consider a duration-regression model after "
-                "evaluating its error carefully."
-            ),
-            "AI check": (
-                "AI suggested target definitions. We verified that each target "
-                "could be created without using future information."
-            ),
-        },
-        {
-            "Decision": "Leakage prevention",
-            "Alternatives": (
-                "Use same-fight statistics; use career averages including the "
-                "current fight; use lagged pre-fight averages."
-            ),
-            "Choice": (
-                "Created record, recent-form, and performance features using only "
-                "bouts before the bout being predicted."
-            ),
-            "Why": (
-                "Same-fight statistics are only known after the outcome and would "
-                "make the model unrealistically strong."
-            ),
-            "Again?": (
-                "Yes. Leakage prevention is essential for a realistic prediction model."
-            ),
-            "AI check": (
-                "AI suggested shifting statistics by one fight. We checked that "
-                "historical averages are calculated after `shift()`."
-            ),
-        },
-        {
-            "Decision": "Train/test split",
-            "Alternatives": (
-                "Random split; cross-validation only; chronological split."
-            ),
-            "Choice": (
-                "Used the earliest 80% of event dates for training and newest "
-                "20% for held-out testing."
-            ),
-            "Why": (
-                "This better matches the real task of using past fights to predict "
-                "later fights."
-            ),
-            "Again?": (
-                "Yes. With more time, we would add rolling time-based cross-validation."
-            ),
-            "AI check": (
-                "AI suggested a time-based split. We confirmed that every test date "
                 "occurs on or after the cutoff."
             ),
         },
@@ -436,7 +315,7 @@ def decisions_conclusion():
                 "baseline, Logistic Regression, Gradient Boosting, and Random Forest."
             ),
             "Choice": (
-                "Compared a constant-probability baseline with Logistic Regression "
+                "Compared a constant-probability baseline with Logistic Regression, "
                 "Gradient Boosting, and Random Forest for every question."
             ),
             "Why": (
@@ -460,42 +339,36 @@ def decisions_conclusion():
                 "pose analysis as exploratory."
             ),
             "Choice": (
-                "Added a dedicated in-fight experiment trained on reviewed pose observations before a selected cutoff."
+                "Kept YOLO pose analysis separate from the outcome-prediction models."
             ),
             "Why": (
-                "Pose observations arrive during the fight. Their target, timing, and evaluation need a dedicated dataset and split."
+                "We do not yet have a large, consistently labeled collection of "
+                "fight videos with pre-fight pose features."
             ),
             "Again?": (
                 "Yes. The next step is to build a labeled video dataset and test "
                 "whether pose features improve held-out prediction."
             ),
             "AI check": (
-                "AI assisted with pose extraction and a dedicated in-fight training workflow. We review identities, cutoffs, and timing and report the independent bout counts."
+                "AI suggested a pose-analysis tab. We label its measures as "
+                "exploratory 2D estimates, not validated model features."
             ),
         },
     ]
 
-    summary = pd.DataFrame(decisions)[
-        ["Decision", "Choice", "Again?"]
-    ].rename(
-        columns={"Again?": "Would we make this choice again?"}
-    )
-
-    st.subheader("Decision Details")
-
-    for item in decisions:
-        with st.expander(item["Decision"]):
+    st.subheader("Decision details")
+    for number, item in enumerate(decisions, start=1):
+        st.markdown(f"### {number}. {item['Decision']}")
+        choice, rationale = st.columns(2)
+        with choice:
             st.markdown(f"**Choice**  \n{item['Choice']}")
-            st.markdown(
-                f"**Alternatives considered**  \n{item['Alternatives']}"
-            )
+        with rationale:
             st.markdown(f"**Why we chose it**  \n{item['Why']}")
-            st.markdown(
-                f"**Would we make this choice again?**  \n{item['Again?']}"
-            )
-            st.markdown(
-                f"**AI suggestion and how we checked it**  \n{item['AI check']}"
-            )
+        st.markdown(f"**Alternatives considered.** {item['Alternatives']}")
+        st.markdown(f"**Would we make this choice again?** {item['Again?']}")
+        st.markdown(f"**AI suggestion and how we checked it.** {item['AI check']}")
+        if number < len(decisions):
+            st.divider()
 
     st.header("Discussion and Conclusions")
 
@@ -543,6 +416,5 @@ if page=="Overview":overview()
 elif page=="Data and EDA":data_eda()
 elif page=="Predictive questions":predictive_questions()
 elif page=="Footage analysis":footage_analysis()
-elif page=="In-fight prediction":render_in_fight_page(CASE_STUDIES, ROOT, historical_loader=artifacts)
 elif page=="Matchup predictor":matchup_predictor()
 else:decisions_conclusion()
