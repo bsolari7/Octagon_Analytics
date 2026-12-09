@@ -241,10 +241,10 @@ def render_in_fight_page(cases, root, historical_loader=None):
     st.write("Five-clip demonstration of eventual-winner prediction from reviewed movement observed during a fight. Compare pose, historical CSV features, and both together using Random Forest and gradient boosting.")
     st.caption("This experiment reuses the model definitions and pre-bout feature calculations from modeling.py, then fits dedicated in-fight estimators. The matchup predictor remains available for its historical-statistics predictions.")
     from modeling import BASE_FEATURES, clean_name, load_artifacts
-    with st.expander("Five-clip study plan"):
-        plan = [{"Video": Path(case["video_path"]).stem, "Date": case["event_date"], "Fighter A": case["fighter_a"], "Fighter B": case["fighter_b"]} for case in cases.values()]
-        st.dataframe(pd.DataFrame(plan), hide_index=True, use_container_width=True)
-        st.write("The default chronological split trains on Kasanganay–Buckley and Adesanya–Pereira, then predicts the three Maddalena–Holland clips. The three test clips share one bout and contribute one bout-level score.")
+    st.subheader("Five-clip study plan")
+    plan = [{"Video": Path(case["video_path"]).stem, "Date": case["event_date"], "Fighter A": case["fighter_a"], "Fighter B": case["fighter_b"]} for case in cases.values()]
+    st.table(pd.DataFrame(plan).style.hide(axis="index"))
+    st.caption("The default chronological split trains on Kasanganay–Buckley and Adesanya–Pereira, then predicts the three Maddalena–Holland clips. The three test clips share one bout and contribute one bout-level score.")
     settings = st.session_state.setdefault("in_fight_settings", {"observation_seconds": 5, "test_fraction": .25, "join_history": True})
     if "in_fight_clips" not in st.session_state:
         st.session_state["in_fight_clips"] = {}
@@ -376,9 +376,18 @@ def render_in_fight_page(cases, root, historical_loader=None):
     with prediction_tab:
         st.subheader("Held-out bout predictions")
         st.write("Probabilities below use pose measurements from before each reviewed cutoff. Multiple clips from one test bout are averaged for the bout-level score.")
-        st.dataframe(artifact["predictions"].rename(columns={name: f"P(Fighter A wins), {name}" for name in artifact["models"]}), hide_index=True, use_container_width=True)
+        model_columns=[name for name in artifact["models"] if name in artifact["predictions"].columns]
+        bout_facts=artifact["predictions"][[column for column in ["fighter_a","fighter_b","winner","clips"] if column in artifact["predictions"].columns]].rename(columns={"fighter_a":"Fighter A","fighter_b":"Fighter B","winner":"Actual winner","clips":"Clips"})
+        st.table(bout_facts.style.hide(axis="index"))
+        bout_probabilities=artifact["predictions"].melt(id_vars=[column for column in ["fighter_a","fighter_b"] if column in artifact["predictions"].columns], value_vars=model_columns, var_name="Model", value_name="P(Fighter A wins)")
+        bout_probabilities["Matchup"]=bout_probabilities["fighter_a"]+" vs. "+bout_probabilities["fighter_b"]
+        bout_probabilities["P(Fighter A wins)"]=bout_probabilities["P(Fighter A wins)"].map(lambda value:f"{value:.1%}")
+        st.table(bout_probabilities[["Matchup","Model","P(Fighter A wins)"]].style.hide(axis="index"))
         st.subheader("Predictions on each new test clip")
-        st.dataframe(artifact["clip_predictions"].rename(columns={name: f"P(Fighter A wins), {name}" for name in artifact["models"]}), hide_index=True, use_container_width=True)
+        clip_probabilities=artifact["clip_predictions"].melt(id_vars=[column for column in ["video_id","cutoff_s"] if column in artifact["clip_predictions"].columns], value_vars=model_columns, var_name="Model", value_name="P(Fighter A wins)")
+        clip_probabilities=clip_probabilities.rename(columns={"video_id":"Clip","cutoff_s":"Cutoff (s)"})
+        clip_probabilities["P(Fighter A wins)"]=clip_probabilities["P(Fighter A wins)"].map(lambda value:f"{value:.1%}")
+        st.table(clip_probabilities.style.hide(axis="index"))
         st.download_button("Download held-out predictions", artifact["clip_predictions"].to_csv(index=False), "in_fight_test_predictions.csv", "text/csv")
         st.subheader("Inspect a reviewed clip")
         video_id = st.selectbox("Prediction clip", examples.video_id.tolist())
