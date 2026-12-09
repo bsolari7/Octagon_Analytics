@@ -303,118 +303,48 @@ def footage_analysis():
     st.download_button("Download per-sample features", features.to_csv(index=False), f"{result['video_id']}_features.csv", "text/csv")
     st.download_button("Download window features", windows.to_csv(index=False), f"{result['video_id']}_windows.csv", "text/csv")
     st.caption("Open In-fight prediction to review this clip, choose a pre-outcome cutoff, and add its features to the dedicated video-model dataset.")
-
-
-                "occurs on or after the cutoff."
-            ),
-        },
-        {
-            "Decision": "Models and baseline",
-            "Alternatives": (
-                "Use one model; use a complex deep-learning model; compare a "
-                "baseline, Logistic Regression, Gradient Boosting, and Random Forest."
-            ),
-            "Choice": (
-                "Compared a constant-probability baseline with Logistic Regression, "
-                "Gradient Boosting, and Random Forest for every question."
-            ),
-            "Why": (
-                "The baseline shows whether a model learns beyond the historical rate. "
-                "Logistic Regression is interpretable, while Gradient Boosting and "
-                "Random Forest can capture nonlinear patterns."
-            ),
-            "Again?": (
-                "Yes. We would tune hyperparameters with time-aware validation "
-                "before trying more advanced models."
-            ),
-            "AI check": (
-                "AI suggested the model types and metrics. We retained them because "
-                "the team can explain their purpose and compared them on the same test period."
-            ),
-        },
-        {
-            "Decision": "YOLO pose analysis",
-            "Alternatives": (
-                "Add pose metrics directly to winner model; exclude video; treat "
-                "pose analysis as exploratory."
-            ),
-            "Choice": (
-                "Kept YOLO pose analysis separate from the outcome-prediction models."
-            ),
-            "Why": (
-                "We do not yet have a large, consistently labeled collection of "
-                "fight videos with pre-fight pose features."
-            ),
-            "Again?": (
-                "Yes. The next step is to build a labeled video dataset and test "
-                "whether pose features improve held-out prediction."
-            ),
-            "AI check": (
-                "AI suggested a pose-analysis tab. We label its measures as "
-                "exploratory 2D estimates, not validated model features."
-            ),
-        },
+def decisions_conclusion():
+    st.title("Decisions, Reflection, and Conclusions")
+    st.header("Decisions and Reflection")
+    decisions = [
+        ("Data sources", "Combined detailed UFC bout statistics with fighter biographies; excluded odds from the primary models.", "This adds historical performance and pre-fight size context without recreating market expectations.", "Use one source, use betting odds, or collect a video dataset first.", "AI suggested combining sources; we checked normalized joins and missing values."),
+        ("Join key and preparation", "Created stable fighter IDs from cleaned names, date of birth, and UFC division when duplicate names occur.", "Raw names vary across sources, so stable IDs retain more records and resolve duplicate-name profiles.", "Use raw names, manually match every name, or drop incomplete biography rows.", "AI suggested name normalization; we inspected unmatched records and post-join missingness."),
+        ("Prediction targets", "Defined five classification targets: winner, finish, KO/TKO, submission, and at least 10 minutes.", "They share a pre-fight prediction theme and are consistently recoverable from the data.", "Predict winner only, exact method, or continuous fight duration.", "AI suggested target definitions; we verified no target uses future information."),
+        ("Leakage prevention", "Built record, recent-form, and performance variables only from bouts before the event being predicted.", "Same-fight statistics would be unavailable before the outcome and produce unrealistic performance.", "Use current-fight statistics, career averages including the bout, or lagged averages.", "AI suggested shifting statistics by one fight; we checked the chronological calculation."),
+        ("Train/test split", "Trained on the earliest 80% of event dates and tested on the newest 20%.", "This simulates using past information to predict later bouts while keeping both sides of a fight together.", "Random split or cross-validation without a time split.", "AI suggested time-based evaluation; we verified that every test event occurs on or after the cutoff."),
+        ("Models and baseline", "Compared a constant-probability baseline, Logistic Regression, Gradient Boosting, and Random Forest.", "The baseline tests whether models learn beyond historical rates; linear and tree models offer complementary checks.", "Use one model or move immediately to deep learning.", "AI suggested the models and metrics; the team retained approaches it can explain and evaluate on the same holdout."),
+        ("YOLO pose analysis", "Kept pose analysis separate from the pre-fight models and added a clearly labeled in-fight feasibility study.", "Pose observations are captured during a bout and the video dataset is too small for a validated general model.", "Add pose features directly to the pre-fight model or omit video entirely.", "AI assisted the pose workflow; identities, timing, and cutoffs are reviewed and results are presented as exploratory."),
     ]
-
-    st.subheader("Decision details")
-    for number, item in enumerate(decisions, start=1):
-        st.markdown(f"### {number}. {item['Decision']}")
-        choice, rationale = st.columns(2)
-        with choice:
-            st.markdown(f"**Choice**  \n{item['Choice']}")
-        with rationale:
-            st.markdown(f"**Why we chose it**  \n{item['Why']}")
-        st.markdown(f"**Alternatives considered.** {item['Alternatives']}")
-        st.markdown(f"**Would we make this choice again?** {item['Again?']}")
-        st.markdown(f"**AI suggestion and how we checked it.** {item['AI check']}")
+    for number, (title, choice, why, alternatives, ai_check) in enumerate(decisions, start=1):
+        st.subheader(f"{number}. {title}")
+        choice_column, rationale_column = st.columns(2)
+        choice_column.markdown(f"**Choice**  \n{choice}")
+        rationale_column.markdown(f"**Why**  \n{why}")
+        st.markdown(f"**Alternatives considered.** {alternatives}")
+        st.markdown(f"**AI suggestion and check.** {ai_check}")
         if number < len(decisions):
             st.divider()
 
     st.header("Discussion and Conclusions")
-
     st.subheader("What the Five Questions Say Together")
-    st.write(
-        "All five questions examine one common theme: how much publicly available "
-        "pre-fight UFC information can tell us about a future bout. Historical "
-        "record, recent form, physical characteristics, and prior performance "
-        "contain useful signal, but the results are not strong enough to treat "
-        "an individual probability as certain."
-    )
-
+    st.write("All five questions examine how much publicly available pre-fight UFC information can tell us about a future bout. Historical record, recent form, physical characteristics, and prior performance contain useful signal, but an individual probability remains uncertain.")
     st.subheader("What We Would Tell a Potential User")
-    st.write(
-        "This website is best used as an exploratory matchup tool. It summarizes "
-        "historical differences between fighters and estimates probabilities from "
-        "past UFC patterns. It is not betting advice or a guarantee because important "
-        "factors are missing, including injuries, training camp, weight cuts, game "
-        "plans, late opponent changes, judging, and changing skill over time."
-    )
-
+    st.write("This website is an exploratory matchup tool, not betting advice or a guarantee. It cannot observe injuries, training camp, weight cuts, game plans, late opponent changes, judging, or changing skill over time.")
     st.subheader("What We Learned About Predictive Data Science")
-    st.write(
-        "The key lesson was that a model can look useful while still being unrealistic "
-        "if future information leaks into training. Lagged pre-fight features and a "
-        "chronological holdout made the evaluation more credible. We also learned that "
-        "a baseline is necessary and that accuracy alone can be misleading for rare "
-        "outcomes such as submissions. New technology, including YOLO pose estimation, "
-        "only helps if its features are consistently collected and evaluated on data "
-        "the model has never seen."
-    )
-
+    st.write("Lagged pre-fight features and a chronological holdout make evaluation more credible by preventing future information from leaking into training. Baselines matter, accuracy can mislead for rare outcomes, and pose technology needs a consistently labeled dataset before it becomes a validated model feature.")
     st.subheader("Next Steps")
-    st.markdown(
-        """
-        - Add verified pre-fight rankings, weigh-in information, and injury context.
-        - Use rolling time-based cross-validation.
-        - Audit fighter-name matches and seek stable fighter IDs.
-        - Build a consistently labeled fight-video dataset before using pose features in prediction.
-        - Add a held-out ground-truth page comparing pre-cutoff predictions with actual outcomes.
-        """
-    )
+    st.markdown("""
+    - Add verified rankings, weigh-in information, and injury context.
+    - Use rolling time-based cross-validation.
+    - Continue auditing fighter identities and biography matches.
+    - Build a larger reviewed fight-video dataset before validating pose features.
+    - Compare pre-cutoff predictions with actual outcomes on a dedicated ground-truth page.
+    """)
 
 if page=="Overview":overview()
 elif page=="Data and EDA":data_eda()
 elif page=="Predictive questions":predictive_questions()
 elif page=="Footage analysis":footage_analysis()
+elif page=="In-fight prediction":render_in_fight_page(CASE_STUDIES, ROOT, historical_loader=artifacts)
 elif page=="Matchup predictor":matchup_predictor()
 else:decisions_conclusion()
