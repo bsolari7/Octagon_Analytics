@@ -296,10 +296,34 @@ def footage_analysis():
         st.error(str(error))
         return
     st.subheader("Movement features in one-second windows")
-    st.caption("Speeds use torso lengths per input-video second, angles use degrees, and hand-to-head distance uses torso lengths. Check edited playback speed and camera cuts before comparing clips.")
+    st.caption("A compact on-page view shows the core movement measures. The downloads below retain every calculated feature, percentile, and valid-sample count.")
     if windows.empty:
         st.info("No tracked poses match the reviewed segments.")
-    st.dataframe(windows, hide_index=True, use_container_width=True)
+    else:
+        id_columns=[column for column in ["fighter","stance","track_id","sample_start_s","sample_end_s"] if column in windows]
+        lead_rear_columns=[
+            "lead_wrist_speed_median","rear_wrist_speed_median",
+            "lead_ankle_speed_median","rear_ankle_speed_median",
+        ]
+        left_right_columns=[
+            "left_wrist_speed_median","right_wrist_speed_median",
+            "left_ankle_speed_median","right_ankle_speed_median",
+        ]
+        side_columns=lead_rear_columns if any(column in windows and windows[column].notna().any() for column in lead_rear_columns) else left_right_columns
+        measure_columns=[column for column in side_columns+["hip_speed_median","torso_inclination_median"] if column in windows]
+        compact_windows=windows[id_columns+measure_columns].copy()
+        compact_windows=compact_windows.rename(columns={
+            "fighter":"Fighter","stance":"Stance","track_id":"Track",
+            "sample_start_s":"Start (s)","sample_end_s":"End (s)",
+            "lead_wrist_speed_median":"Lead wrist speed","rear_wrist_speed_median":"Rear wrist speed",
+            "lead_ankle_speed_median":"Lead ankle speed","rear_ankle_speed_median":"Rear ankle speed",
+            "left_wrist_speed_median":"Left wrist speed","right_wrist_speed_median":"Right wrist speed",
+            "left_ankle_speed_median":"Left ankle speed","right_ankle_speed_median":"Right ankle speed",
+            "hip_speed_median":"Hip speed","torso_inclination_median":"Torso inclination",
+        })
+        numeric_columns=compact_windows.select_dtypes(include="number").columns
+        compact_windows[numeric_columns]=compact_windows[numeric_columns].round(2)
+        st.table(compact_windows.style.hide(axis="index"))
     st.download_button("Download per-sample features", features.to_csv(index=False), f"{result['video_id']}_features.csv", "text/csv")
     st.download_button("Download window features", windows.to_csv(index=False), f"{result['video_id']}_windows.csv", "text/csv")
     st.caption("Open In-fight prediction to review this clip, choose a pre-outcome cutoff, and add its features to the dedicated video-model dataset.")
