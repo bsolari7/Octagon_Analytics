@@ -7,10 +7,9 @@ import joblib
 import pandas as pd
 import streamlit as st
 from modeling import QUESTIONS, load_artifacts, predict_matchup
-from video_analysis import analyze_fight_video, compute_pose_features, summarize_windows, FEATURE_GUIDE
-from in_fight_page import render_in_fight_page
+from video_analysis import analyze_fight_video
 
-# Team details required in the report title section.
+# Replace these four entries before submitting.
 TEAM_MEMBERS = [
     {"name":"Cis Garcia","email":"cgarc283@calpoly.edu","focus":"YOLO feasibility study and website","sections":"Footage analysis, Limitations"},
     {"name":"Brandon Solari","email":"bsolari@calpoly.edu","focus":"Data Visualization","sections":"EDA, Matchup predictor"},
@@ -18,7 +17,6 @@ TEAM_MEMBERS = [
     {"name":"David Morfin","email":"dmorfi04@calpoly.edu","focus":"Classification","sections":"Predictive questions, Conclusions"},
 ]
 PROJECT_TITLE = "Octagon Analytics: What Can Historical UFC Data Predict?"
-TEAM_NAME = "Octagon Analytics"
 ROOT = Path(__file__).resolve().parent
 CASE_STUDIES = {
     "Kasanganay vs. Buckley — October 10, 2020": {
@@ -46,53 +44,17 @@ CASE_STUDIES = {
             "KO/TKO?": "Yes", "Submission?": "No", "Lasted 10+ minutes?": "Yes — Round 5",
         },
     },
-    "Maddalena vs. Holland - September 16 2023 (Clip 1)": { # clip that appears in beginning of fight (about 1:50 into original video)
-        "video_path": "assets/videos/welterweight_clip1.mp4",
-        "fighter_a": "Jack Della Maddalena",
-        "fighter_b": "Kevin Holland",
-        "event_date": pd.Timestamp("2023-09-16").date(),
-        "scheduled_rounds": 3,
-        "actual_result": "Jack Della Maddalena defeated Kevin Holland by decision.",
-        "ground_truth": {
-            "Winner": "Jack Della Maddalena", "Finish before decision": "No",
-            "KO/TKO": "No", "Submission?": "No", "Lasted 10+ minutes?": "Yes - Round 3",
-        },
-    },
-    "Maddalena vs. Holland - September 16 2023 (Clip 2)": { # clip that appears midway (about 4:00 into original video)
-            "video_path": "assets/videos/welterweight_clip2.mp4",
-            "fighter_a": "Jack Della Maddalena",
-            "fighter_b": "Kevin Holland",
-            "event_date": pd.Timestamp("2023-09-16").date(),
-            "scheduled_rounds": 3,
-            "actual_result": "Jack Della Maddalena defeated Kevin Holland by decision.",
-            "ground_truth": {
-                "Winner": "Jack Della Maddalena", "Finish before decision": "No",
-                "KO/TKO": "No", "Submission?": "No", "Lasted 10+ minutes?": "Yes - Round 3",
-            },
-        },
-    "Maddalena vs. Holland - September 16 2023 (Clip 3)": { # clip that appears midway (about 6:38 into original video)
-            "video_path": "assets/videos/welterweight_clip3.mp4",
-            "fighter_a": "Jack Della Maddalena",
-            "fighter_b": "Kevin Holland",
-            "event_date": pd.Timestamp("2023-09-16").date(),
-            "scheduled_rounds": 3,
-            "actual_result": "Jack Della Maddalena defeated Kevin Holland by decision.",
-            "ground_truth": {
-                "Winner": "Jack Della Maddalena", "Finish before decision": "No",
-                "KO/TKO": "No", "Submission?": "No", "Lasted 10+ minutes?": "Yes - Round 3",
-            },
-        },
 }
 st.set_page_config(page_title="Octagon Analytics", page_icon="🥊", layout="wide")
 st.markdown("""<style>.block-container{max-width:1200px;padding-top:2rem}.hero{background:linear-gradient(110deg,#121826,#9b111e);border-radius:20px;color:#fff;padding:2.2rem 2.5rem;margin-bottom:1.4rem}.hero h1{margin:0;font-size:2.35rem}.hero p{opacity:.9;margin:.55rem 0 0}</style>""",unsafe_allow_html=True)
 @st.cache_resource(show_spinner="Preparing pre-fight features and evaluating all five questions...")
 def artifacts(): return load_artifacts()
 st.sidebar.title("Octagon Analytics")
-page=st.sidebar.radio("Report navigation",["Overview","Data and EDA","Predictive questions","Footage analysis","In-fight prediction","Matchup predictor","Decisions and conclusion"])
+page=st.sidebar.radio("Report navigation",["Overview","Data and EDA","Predictive questions","Footage analysis","Matchup predictor","Decisions and conclusion"])
 st.sidebar.caption("DATA 3301 final project - website report")
 # Video case studies do not depend on the tabular models, so they remain available
 # immediately after a cold deployment.
-data=None if page in ["Footage analysis", "In-fight prediction"] else artifacts()
+data=None if page=="Footage analysis" else artifacts()
 def pct(x): return "Not available" if pd.isna(x) else f"{x:.1%}"
 
 @st.cache_data(show_spinner=False)
@@ -131,22 +93,17 @@ def cached_pose_analysis(video_bytes,suffix,sample,duration,confidence,_progress
 def overview():
     st.markdown(f"<div class='hero'><h1>{PROJECT_TITLE}</h1><p>An interactive DATA 3301 report using historical UFC results, fighter biographies, and an exploratory pose-analysis workflow.</p></div>",unsafe_allow_html=True)
     st.header("Project team and focus areas")
-    st.write(f"**Team name:** {TEAM_NAME}")
-    st.subheader("Table 1. Team members, focus areas, and report sections")
-    st.table(pd.DataFrame(TEAM_MEMBERS).rename(columns={"name":"Team member","email":"Email","focus":"Focus area","sections":"Report section(s)"}).style.hide(axis="index"))
-    scores = data["scores"].query("Approach != 'Baseline'")
-    strongest = scores.loc[scores["ROC AUC"].idxmax()]
+    st.dataframe(pd.DataFrame(TEAM_MEMBERS).rename(columns={"name":"Team member","email":"Email","focus":"Focus area","sections":"Report section(s)"}),hide_index=True,use_container_width=True)
     st.header("Introduction")
-    st.markdown(f"""UFC outcomes are difficult to predict because opponents differ in style, experience, size, recent form, and context that is not directly observed in public records. This project asks what can be predicted from information that would have been available **before** a bout. We combine historical UFC bout statistics with fighter biography fields to create lagged, pre-fight features and evaluate models chronologically.
+    st.markdown("""UFC outcomes are difficult to predict because opponents differ in style, experience, size, recent form, and context that is not directly observed in public records. This project asks what can be predicted from information that would have been available **before** a bout. We combine historical UFC bout statistics with fighter biography fields to create lagged, pre-fight features and evaluate models chronologically.
 
 Our primary question is which fighter is more likely to win a hypothetical matchup. We also test four bout-level questions about finish type and duration. Logistic regression provides an interpretable benchmark, while gradient boosting and random forest capture nonlinear relationships in different ways. The interactive matchup tool applies all five trained questions to a selected matchup.
 
-Across questions, the site emphasizes held-out performance and uncertainty rather than treating a probability as a guarantee. The strongest non-baseline held-out result is **{strongest['Question']}** with **{strongest['Approach']}** (ROC AUC {strongest['ROC AUC']:.3f}); this is useful ranking signal, not a certain individual prediction. The footage tab extracts 2D pose measurements. A dedicated five-clip in-fight experiment joins reviewed pre-cutoff pose measurements with pre-fight CSV statistics and compares historical, pose, and combined winner models. Its predictions and evaluation appear on the In-fight prediction page.""")
+Across questions, the site emphasizes held-out performance and uncertainty rather than treating a probability as a guarantee. The footage tab is a separate feasibility study: YOLO can estimate 2D pose from uploaded clips, but those video metrics are not yet validated features in the outcome models.""")
     st.header("Questions and headline results")
     results=data["scores"].copy(); best=results.loc[results.groupby("Question")["ROC AUC"].idxmax(),["Question","Approach","ROC AUC","Accuracy"]].copy()
     best["ROC AUC"]=best["ROC AUC"].map(lambda x:f"{x:.3f}");best["Accuracy"]=best["Accuracy"].map(lambda x:f"{x:.3f}")
-    st.subheader("Table 2. Best held-out result for each predictive question")
-    st.table(best.rename(columns={"Approach":"Best held-out approach"}).style.hide(axis="index"))
+    st.dataframe(best.rename(columns={"Approach":"Best held-out approach"}),hide_index=True,use_container_width=True)
     st.info("Higher ROC AUC indicates better ranking of likely positive cases; accuracy alone can be misleading, particularly for rarer events such as submissions.")
 
 def data_eda():
@@ -159,19 +116,12 @@ def data_eda():
                   f"so height, reach, or age are missing for {d['Test bio missing %']:.1f}% of test-period rows "
                   f"versus {d['Train bio missing %']:.1f}% of training rows. Missing values are filled with training medians.")
     sources=pd.DataFrame([
-        ["merged_stats_n_scorecards.csv", "8,737 rows x 62 columns", "One UFC bout", "Outcomes, red/blue fighter statistics, method, round, and time", "All five targets and lagged career features"],
-        ["fighters_raw.csv", "4,106 rows x 17 columns", "One fighter profile", "Name, DOB, height, reach, weight, stance, and listed UFC statistics", bio_note],
-        ["events_raw.csv / odds_raw.csv / SCORECARDS.csv", "7,340 x 15 / 4,452 x 9 / 2,251 x 1", "Event, market, and scorecard record", "Event context, odds, and scorecard source material", "Exploration only; odds excluded from primary prediction"],
-    ],columns=["File","Size","Observational unit","Fields used or available","Role in report"])
-    st.subheader("Table 3. Data provenance and structure")
+        ["merged_stats_n_scorecards.csv","One completed UFC bout, with red/blue results and in-fight statistics","Historical bout outcomes and detailed statistics","All five outcome targets and lagged career features"],
+        ["fighters_raw.csv","One fighter profile","Height, reach, listed weight, stance, DOB",bio_note],
+        ["events_raw.csv, odds_raw.csv, SCORECARDS.csv","Event, market, and scorecard records","Supplementary project sources","Retained for exploration; odds excluded from primary prediction"],
+    ],columns=["File","Observational unit","Contents","Role in report"])
     st.table(sources.style.hide(axis="index"))
-    st.markdown("""**Exact source files.**
-
-- [Merged bouts and scorecards](https://github.com/komaksym/UFC-DataLab/blob/main/data/merged_stats_n_scorecards/merged_stats_n_scorecards.csv)
-- [Fighter biographies](https://github.com/jansen88/ufc-data/blob/master/data/fighters_raw.csv)
-- [Event records](https://github.com/jansen88/ufc-data/blob/master/data/events_raw.csv) and [odds records](https://github.com/jansen88/ufc-data/blob/master/data/odds_raw.csv)
-- `SCORECARDS.csv` is the project copy used for exploratory work; it is not an input to the primary models.
-""")
+    st.caption("Source repositories: 1. https://github.com/jansen88/ufc-data/tree/master/data 2. https://github.com/komaksym/UFC-DataLab/tree/main/data")
     st.subheader("Data integration and preparation")
     debut_note="Excluded bouts where either fighter had no prior UFC bout before modeling."
     if "Debut fights excluded" in d and "Modeled fights" in d:
@@ -182,28 +132,10 @@ def data_eda():
 4. {debut_note}
 5. Created stable fighter IDs from cleaned name plus date of birth. When a name belongs to multiple UFC fighters, their bout division resolves the correct bio profile. Missing numeric features are imputed using training-set medians and an indicator flag.
 6. Used earliest 80% of event dates for training and newest 20% for testing. Both perspectives of a bout stay in the same period.""")
-    join_audit_rows = [
-        ["Outcome cleaning", f"{d['Raw fight rows']:,} raw rows", f"{d['Completed W/L fights retained']:,} completed W/L bouts", f"{d['Rows excluded before modeling']:,} missing, draw, no-contest, duplicate, or incomplete rows were excluded before target creation."],
-        ["Model eligibility", f"{d['Completed W/L fights retained']:,} retained bouts", f"{d['Modeled fights']:,} modeled bouts", f"{d['Debut fights excluded']:,} debut bouts were excluded because neither fighter has a prior UFC-history profile."],
-    ]
-    identity_keys = [
-        "Fighter perspectives before identity filtering", "Unique-name biography matches",
-        "Duplicate-name perspectives resolved by division", "Perspectives without biography match",
-        "Fights dropped for ambiguous duplicate identity",
-    ]
-    if all(key in d for key in identity_keys):
-        join_audit_rows.insert(1, ["Fighter identity assignment", f"{d['Fighter perspectives before identity filtering']:,} fighter perspectives", f"{d['Unique-name biography matches']:,} unique-name matches; {d['Duplicate-name perspectives resolved by division']:,} division-resolved", f"{d['Perspectives without biography match']:,} perspectives remain without a biography match and therefore have imputed biography fields."])
-        join_audit_rows.insert(2, ["Ambiguous duplicate names", "Potential duplicate-name records", f"{d['Fights dropped for ambiguous duplicate identity']:,} bouts dropped", "Dropping unresolved identities avoids mixing two fighters' careers, but may slightly underrepresent fighters with ambiguous public profiles."])
-    else:
-        join_audit_rows.insert(1, ["Fighter identity assignment", "Rebuild pending", "Detailed match counts unavailable", "Deploy the matching modeling.py and model_artifacts.joblib files to display the identity audit."])
-    join_audit = pd.DataFrame(join_audit_rows, columns=["Step", "Input", "Output", "Effect on analysis"])
-    st.subheader("Table 4. Integration, identity matching, and retained records")
-    st.table(join_audit.style.hide(axis="index"))
     st.subheader("Figure 1. Completed UFC bouts by year")
     yearly=data["valid"].assign(year=lambda x:x.event_date.dt.year).groupby("year").size().rename_axis("Year").reset_index(name="Completed bouts")
     chart1=alt.Chart(yearly).mark_bar(color="#83c9ff").encode(x=alt.X("Year:O",title="Year"),y=alt.Y("Completed bouts:Q",title="Completed bouts",scale=alt.Scale(domain=[0,float(yearly["Completed bouts"].max()*1.08)])),tooltip=[alt.Tooltip("Year:O"),alt.Tooltip("Completed bouts:Q",format=",")]).properties(height=360)
     st.altair_chart(chart1,use_container_width=True)
-    st.caption("**Takeaway.** The data volume rises sharply after the mid-2000s. A chronological holdout therefore better reflects the real task of predicting newer bouts from older records than a random split would.")
     st.subheader("Figure 2. Recorded method distribution")
     methods=data["valid"].method.fillna("Missing").str.replace(r"^Decision.*","Decision",regex=True).value_counts().rename_axis("Method").reset_index(name="Bouts")
     st.altair_chart(alt.Chart(methods).mark_bar(color="#83c9ff").encode(
@@ -211,25 +143,23 @@ def data_eda():
         y=alt.Y("Method:N",sort="-x",title=None,axis=alt.Axis(labelLimit=0,labelFontSize=13,labelOverlap=False)),
         tooltip=["Method","Bouts"]).properties(height=55*len(methods)),use_container_width=True)
     st.caption("Unanimous, split, and majority decisions are combined as Decision.")
-    st.caption("**Takeaway.** Method outcomes are unevenly distributed, especially submission outcomes. This motivated reporting ROC AUC and Brier score alongside threshold-based accuracy.")
     st.subheader("Figure 3. Pre-fight win-rate advantage and observed win rate")
     fighter=data["fighter"].copy();fighter["bin"]=pd.cut(fighter.pre_win_pct_difference,bins=12);binned=fighter.groupby("bin",observed=True).agg(win_rate=("won_fight","mean")).reset_index();binned["Win-rate advantage"]=binned["bin"].map(lambda x:round(float(x.mid),2))
     chart3=alt.Chart(binned).mark_line(color="#83c9ff",point=True).encode(x=alt.X("Win-rate advantage:Q",title="Pre-fight win-rate advantage"),y=alt.Y("win_rate:Q",title="Observed win rate",axis=alt.Axis(format="%"),scale=alt.Scale(domain=[0,1])),tooltip=[alt.Tooltip("Win-rate advantage:Q",format=".2f"),alt.Tooltip("win_rate:Q",title="Observed win rate",format=".1%")]).properties(height=360)
     st.altair_chart(chart3,use_container_width=True)
     st.caption("The pattern is descriptive, not causal: record advantage is related to many other differences between fighters.")
-    st.caption("**Takeaway.** Prior win-rate advantage is associated with observed winning, supporting its inclusion as a pre-fight feature while not establishing that record alone causes a win.")
     st.subheader("Missingness and data-quality notes")
     st.markdown("**Model features with missing values.** Height, reach, and age come from the biography file, while takedown defense is missing when earlier opponents never attempted a takedown.")
     missing=data["missing"].copy();missing_columns=[c for c in ["Training missing %","Test missing %","Missing %"] if c in missing.columns]
     if missing_columns:missing=missing.loc[missing[missing_columns].gt(0).any(axis=1)].copy()
     st.dataframe(missing,hide_index=True,use_container_width=True,column_config={c:st.column_config.NumberColumn(format="%.1f") for c in missing_columns});st.markdown("Key limitations include incomplete biography fields, inconsistent name spellings, missing in-fight values, public-record coverage, and unobserved camp, injury, weigh-in, or strategy context.")
 
-METRICS = {
-    "Accuracy": "Share of held-out bouts predicted correctly at a 0.50 threshold. Higher is better.",
-    "ROC AUC": "How well the model ranks positive cases above negative cases (0.500 is chance-level ranking). Higher is better.",
-    "Brier score": "Mean squared probability error. Lower is better, because overconfident errors are penalized more.",
+METRICS={
+    "Accuracy":"share of test bouts predicted correctly. Higher is better.",
+    "ROC AUC":"how well the model ranks positive cases above negative ones (0.5 = no better than chance). Higher is better.",
+    "Brier score":"mean squared error of the predicted probabilities. Lower is better.",
 }
-APPROACH_COLORS={"Baseline":"#9c9c9c","Logistic regression":"#257de0","Gradient boosting":"#f47230","Random forest":"#52A311"}
+APPROACH_COLORS={"Baseline":"#9c9c9c","Logistic regression":"#257de0","Gradient boosting":"#f47230","Random forest":"#00b894"}
 SHORT_QUESTION_LABELS=["1. Winner","2. Finish","3. KO/TKO","4. Submission","5. Duration"]
 def metric_chart(scores,metric):
     order=list(APPROACH_COLORS)
@@ -244,73 +174,26 @@ def metric_chart(scores,metric):
     ).properties(height=280).configure_view(stroke=None)
 
 def predictive_questions():
-    st.title("Predictive questions: design, implementation, and results")
-    st.write("All approaches use the same chronological holdout. Each question compares a constant-probability baseline, Logistic Regression, Gradient Boosting, and Random Forest on held-out data.")
-    st.subheader("Shared evaluation plan, metrics, and model settings")
-    st.markdown("""The earliest 80% of event dates are training data and the newest 20% are held-out test data. This mimics the actual use case: predicting later UFC bouts from information already available. Every approach is evaluated on exactly the same test rows within a question.
-
-**Accuracy** reports the share of predictions correct at a 0.50 threshold, but can look high for a rare outcome. **ROC AUC** measures how well predicted probabilities rank positive cases above negative cases across all thresholds; 0.50 is no better than random ranking. **Brier score** measures probability error, so lower is better and a confident incorrect prediction is penalized more heavily.
-""")
-    settings = pd.DataFrame([
-        ["Baseline", "Training-set positive rate", "Reference performance when no fighter information is used."],
-        ["Logistic regression", "C = 0.4; max_iter = 3,000", "Regularization limits overfitting while the larger iteration limit ensures convergence."],
-        ["Gradient boosting", "120 trees; learning_rate = 0.035; depth = 2; min leaf = 18; subsample = 0.8", "Shallow, slowly added trees model modest nonlinearities while limiting variance."],
-        ["Random forest", "300 trees; max_depth = 8; min leaf = 20; max_features = sqrt", "Averaging constrained trees provides a second nonlinear check without allowing very small leaves to memorize bouts."],
-    ], columns=["Approach", "Settings", "Reason retained"])
-    st.subheader("Table 5. Approaches and checked settings")
-    st.table(settings.style.hide(axis="index"))
+    st.title("Predictive questions: design, implementation, and results");st.write("All approaches use the same chronological holdout. Each question compares a constant-probability baseline, Logistic Regression, Gradient Boosting, and Random Forest on held-out data.")
+    st.markdown("**Design and implementation (all questions).** Time-based splitting simulates predicting later bouts from earlier data. Median imputation and scaling occur inside model pipelines after splitting to prevent test-data leakage.")
+    st.markdown("**Interpretation and limits (all questions).** These results estimate prediction from available historical UFC records only. They cannot establish causes and may shift across eras or competition levels.")
     raw_results=data["scores"].copy()
     results=raw_results.copy()
-    for column in ["Accuracy","ROC AUC","Brier score"]:results[column]=results[column].map(lambda x:f"{x:.3f}")
+    for column in METRICS:results[column]=results[column].map(lambda x:f"{x:.3f}")
     results["Positive rate"]=results["Positive rate"].map(lambda x:f"{x:.1%}")
     st.subheader("Figure 4. Held-out model comparison by metric")
-    st.caption("Each bar uses the same chronological test rows within its question. Hover over a bar for the exact value; for Brier score, lower values are better.")
-    for tab, metric in zip(st.tabs(list(METRICS)), METRICS):
+    st.caption("The baseline predicts the training positive rate for every test observation. Accuracy uses a 0.5 probability threshold. Hover over a bar for its exact value.")
+    for tab,metric in zip(st.tabs(list(METRICS)),METRICS):
         with tab:
             st.markdown(f"**{metric}:** {METRICS[metric]}")
-            st.altair_chart(metric_chart(raw_results, metric), use_container_width=True)
-    why = {
-        "win": "Winner prediction is the website's central matchup question and tests whether pre-fight differences distinguish the two fighters.",
-        "finish": "Finish prediction distinguishes bouts likely to need a judges' decision from bouts likely to end early.",
-        "ko": "KO/TKO prediction separates a common finish type from all other outcomes without claiming to identify a particular strike or strategy.",
-        "submission": "Submission prediction is a deliberately difficult, lower-frequency outcome that tests whether the same public history contains grappling-related signal.",
-        "long": "Duration prediction asks whether pre-fight information can distinguish shorter bouts from fights that last at least two full rounds.",
-    }
-    assumptions = {
-        "win": "Initial assumption: a fighter's prior record, recent form, and size/experience differences would provide some held-out winner-ranking signal.",
-        "finish": "Initial assumption: historical style and performance averages would provide modest signal about whether a bout reaches a decision.",
-        "ko": "Initial assumption: pre-fight striking and prior-outcome history would rank KO/TKO likelihood above chance, but would not identify a specific finish sequence.",
-        "submission": "Initial assumption: historical grappling summaries may help, but the low positive rate makes a stable submission model difficult.",
-        "long": "Initial assumption: records, prior performance, and scheduled rounds would provide modest duration signal.",
-    }
+            st.altair_chart(metric_chart(raw_results,metric),use_container_width=True)
+    with st.expander("Show all metrics as a table"):st.table(results.style.hide(axis="index"))
     for key,detail in QUESTIONS.items():
         st.subheader(detail["title"])
-        st.markdown(f"**Why this question matters.** {why[key]}")
-        st.markdown(f"**Question and target.** {detail['description']} The positive class is **{detail['target']}**. This definition did not change from the project plan.")
+        st.markdown(f"**Question and target.** {detail['description']} The positive class is **{detail['target']}**.")
         st.markdown("**Features.** " + ("Fighter-minus-opponent differences in prior UFC bouts, smoothed win rate, recent form, age, size, and lagged striking/grappling/control averages." if key=="win" else "Pre-fight red/blue values plus their differences for the same record, form, size, and lagged performance variables. No same-fight statistic is used as a predictor."))
-        st.markdown("**Design and implementation.** Time-based splitting simulates predicting later bouts from earlier data. Median imputation, missingness flags, one-hot stance encoding, and logistic-regression scaling occur inside the training pipeline after splitting to prevent test-data leakage.")
-        st.markdown(f"**Assumption assessed.** {assumptions[key]}")
-        st.markdown(f"**Table {6 + list(QUESTIONS).index(key)}. Held-out comparison for Question {list(QUESTIONS).index(key) + 1}.**")
         st.table(results.loc[results.Question.eq(detail["title"])].style.hide(axis="index"))
-        numeric = data["scores"].loc[data["scores"].Question.eq(detail["title"])].copy()
-        best = numeric.loc[numeric["Approach"].ne("Baseline")].sort_values("ROC AUC", ascending=False).iloc[0]
-        st.markdown(f"**Interpretation and limits.** The best held-out ranking result is {best['Approach']} (ROC AUC {best['ROC AUC']:.3f}; Brier {best['Brier score']:.3f}), compared with the baseline ROC AUC of 0.500. This supports the assumption only to the extent that its ROC AUC exceeds 0.500; it does not establish causal effects or guarantee a result for an individual fight. Public records cannot observe camp, injury, weight cut, matchup-specific strategy, or changes in ability over time.")
-    st.subheader("Approaches tried, dropped, and retained")
-    st.markdown("The baseline tests whether models learn beyond a historical rate. Logistic Regression is the interpretable linear benchmark. Gradient Boosting captures modest nonlinear effects through shallow sequential trees, while Random Forest averages constrained trees trained on bootstrap samples. Betting odds were examined as a possible extra source but excluded from the primary model: they are unavailable for much of the historical period and would answer a different question - reproducing market information rather than evaluating public fighter-history information. The retained models are deliberately limited to approaches the team can explain and evaluate on the same holdout.")
-    st.subheader("Ground-truth check: Adesanya vs. Pereira")
-    case = CASE_STUDIES["Adesanya vs. Pereira — November 12, 2022"]
-    checked = predict_matchup(case["fighter_a"], case["fighter_b"], case["event_date"], case["scheduled_rounds"], use_heldout_models=True)
-    random_forest = checked["winner"]["Random forest"]
-    truth = pd.DataFrame([
-        ["Winner", "Alex Pereira", f"Random Forest: {1 - random_forest:.1%} P(Alex Pereira wins)"],
-        ["Finish before decision", "Yes", f"Random Forest: {checked['bout']['finish']['Random forest']:.1%} P(finish)"],
-        ["KO/TKO", "Yes", f"Random Forest: {checked['bout']['ko']['Random forest']:.1%} P(KO/TKO)"],
-        ["Submission", "No", f"Random Forest: {1 - checked['bout']['submission']['Random forest']:.1%} P(no submission)"],
-        ["Lasted 10+ minutes", "Yes - Round 5", f"Random Forest: {checked['bout']['long']['Random forest']:.1%} P(10+ minutes)"],
-    ], columns=["Question", "Observed outcome", "Pre-cutoff model comparison"])
-    st.markdown(f"This bout occurred on **{case['event_date']:%B %d, %Y}**, within the chronological holdout. We checked the known UFC result against models trained only on events before **{data['cutoff']:%B %d, %Y}**. This is a concrete outcome check, not a new training observation; use the Matchup Predictor's case selector to inspect all three model probabilities.")
-    st.subheader("Table 11. Ground-truth comparison for a held-out bout")
-    st.table(truth.style.hide(axis="index"))
+    st.subheader("Approaches tried and retained");st.markdown("The baseline tests whether models beat a constant historical rate. Logistic Regression is the interpretable linear benchmark. Gradient Boosting captures modest nonlinear effects and interactions by adding shallow trees sequentially. Random Forest averages many regularized trees trained on bootstrap samples, providing a second nonlinear check. Betting odds were considered but excluded from the primary models because the project aims to evaluate athlete-history information rather than reproduce market expectations.")
 
 def matchup_predictor():
     st.title("Interactive matchup predictor");st.caption("All five questions use the selected fighters and only data from before the selected date.")
@@ -347,8 +230,8 @@ def footage_analysis():
     case=CASE_STUDIES[selected_case];case_path=ROOT/case["video_path"]
     featured_video=None
     if case_path.exists():
-        featured_video=read_case_study_video(case_path)
-        st.video(featured_video)
+        featured_video=case_path
+        st.video(str(web_video_path(case["video_path"])))
         st.caption(f"{case['fighter_a']} vs. {case['fighter_b']} — {case['event_date']:%B %d, %Y}. {case['actual_result']}")
     else:
         st.warning(f"Add `{case['video_path']}` to the repository to display this featured case study.")
@@ -357,10 +240,18 @@ def footage_analysis():
     analyze_featured=st.button("Analyze featured case with YOLO Pose",type="primary",disabled=featured_video is None)
     analyze_upload=st.button("Analyze uploaded video with YOLO Pose",disabled=clip is None)
     if analyze_featured or analyze_upload:
-        video_bytes=featured_video if analyze_featured else clip.getvalue()
-        suffix=".mp4" if analyze_featured else os.path.splitext(clip.name)[1]
+        saved=featured_result_path(case["video_path"],sample,duration,confidence) if analyze_featured else None
         try:
-            with st.spinner("Analyzing video..."):st.session_state["pose"]=analyze_fight_video(video_bytes,suffix,sample,duration,confidence);st.session_state["pose_name"]=f"{selected_case if analyze_featured else os.path.splitext(clip.name)[0]}_pose_overlay.mp4"
+            result=load_featured_result(saved) if saved is not None else None
+            if result is not None:
+                st.session_state["pose"]=result
+            else:
+                video_bytes=read_case_study_video(featured_video) if analyze_featured else clip.getvalue()
+                suffix=".mp4" if analyze_featured else os.path.splitext(clip.name)[1]
+                bar=st.progress(0.0,text="Running YOLO Pose...")
+                st.session_state["pose"]=cached_pose_analysis(video_bytes,suffix,sample,duration,confidence,_progress=lambda f:bar.progress(f,text=f"Running YOLO Pose... {f:.0%} of the excerpt"))
+                bar.empty()
+            st.session_state["pose_name"]=f"{selected_case if analyze_featured else os.path.splitext(clip.name)[0]}_pose_overlay.mp4"
         except Exception as error:st.error(f"Video analysis could not run: {error}")
     result=st.session_state.get("pose")
     if result:
@@ -372,47 +263,243 @@ def footage_analysis():
 
 def decisions_conclusion():
     st.title("Decisions, Reflection, and Conclusions")
+
     st.header("Decisions and Reflection")
+    st.write(
+        "The summary below gives the major project choices at a glance. "
+        "Open a decision card for the alternatives, reasoning, future revision, "
+        "and AI-checking details."
+    )
+
     decisions = [
-        ("Data sources", "Combined detailed UFC bout statistics with fighter biographies; excluded odds from the primary models.", "This adds historical performance and pre-fight size context without recreating market expectations.", "Use one source, use betting odds, or collect a video dataset first.", "AI suggested combining sources; we checked normalized joins and missing values.", "Yes for the primary analysis. We would add a separately evaluated odds model only if the question changed to market prediction."),
-        ("Join key and preparation", "Created stable fighter IDs from cleaned names, date of birth, and UFC division when duplicate names occur.", "Raw names vary across sources, so stable IDs retain more records and resolve duplicate-name profiles.", "Use raw names, manually match every name, or drop incomplete biography rows.", "AI suggested name normalization; we inspected unmatched records and post-join missingness.", "Yes, but we would preserve a manually audited crosswalk for ambiguous names in a larger follow-up study."),
-        ("Prediction targets", "Defined five classification targets: winner, finish, KO/TKO, submission, and at least 10 minutes.", "They share a pre-fight prediction theme and are consistently recoverable from the data.", "Predict winner only, exact method, or continuous fight duration.", "AI suggested target definitions; we verified no target uses future information.", "Yes. We would add continuous duration only after validating a regression-specific evaluation plan."),
-        ("Leakage prevention", "Built record, recent-form, and performance variables only from bouts before the event being predicted.", "Same-fight statistics would be unavailable before the outcome and produce unrealistic performance.", "Use current-fight statistics, career averages including the bout, or lagged averages.", "AI suggested shifting statistics by one fight; we checked the chronological calculation.", "Yes. This restriction is essential for a credible pre-fight claim."),
-        ("Train/test split", "Trained on the earliest 80% of event dates and tested on the newest 20%.", "This simulates using past information to predict later bouts while keeping both sides of a fight together.", "Random split or cross-validation without a time split.", "AI suggested time-based evaluation; we verified that every test event occurs on or after the cutoff.", "Mostly yes. With more time, we would add rolling time-based cross-validation to check sensitivity to one cutoff date."),
-        ("Models and baseline", "Compared a constant-probability baseline, Logistic Regression, Gradient Boosting, and Random Forest.", "The baseline tests whether models learn beyond historical rates; linear and tree models offer complementary checks.", "Use one model or move immediately to deep learning.", "AI suggested the models and metrics; the team retained approaches it can explain and evaluate on the same holdout.", "Yes. The models are complementary and interpretable enough for this dataset; we would tune them only through time-respecting validation."),
-        ("YOLO pose analysis", "Kept pose analysis separate from the pre-fight models and added a clearly labeled in-fight feasibility study.", "Pose observations are captured during a bout and the video dataset is too small for a validated general model.", "Add pose features directly to the pre-fight model or omit video entirely.", "AI assisted the pose workflow; identities, timing, and cutoffs are reviewed and results are presented as exploratory.", "Yes. We would collect many more consistently reviewed clips before making general performance claims."),
+        {
+            "Decision": "Data sources",
+            "Alternatives": (
+                "Use one public UFC dataset; rely on betting odds; collect a "
+                "new video dataset before modeling."
+            ),
+            "Choice": (
+                "Combined detailed UFC bout statistics with fighter biography "
+                "data. Excluded betting odds from the main models."
+            ),
+            "Why": (
+                "Fight history plus age, height, reach, and weight adds pre-fight "
+                "context while keeping the model focused on fighter information "
+                "rather than market expectations."
+            ),
+            "Again?": (
+                "Yes. We would add independently collected pre-fight information "
+                "such as rankings, camp changes, or weigh-in data."
+            ),
+            "AI check": (
+                "AI suggested combining fight-history and biography data. We checked "
+                "normalized name joins and reviewed missing values after merging."
+            ),
+        },
+        {
+            "Decision": "Join key and preparation",
+            "Alternatives": (
+                "Join using raw names; manually match every name; drop all rows "
+                "missing biography information."
+            ),
+            "Choice": (
+                "Created normalized fighter-name keys by standardizing case, "
+                "punctuation, accents, and repeated spaces."
+            ),
+            "Why": (
+                "Raw names were inconsistent across files. Normalized keys retained "
+                "more usable records and produced a more reliable merge."
+            ),
+            "Again?": (
+                "Yes. With more time, we would manually audit ambiguous matches "
+                "and use permanent fighter IDs if available."
+            ),
+            "AI check": (
+                "AI suggested name normalization. We inspected unmatched and missing "
+                "biography fields after the merge."
+            ),
+        },
+        {
+            "Decision": "Prediction targets",
+            "Alternatives": (
+                "Predict only winner; predict exact method; predict continuous "
+                "fight duration."
+            ),
+            "Choice": (
+                "Used five classification targets: winner, finish, KO/TKO, "
+                "submission, and a 10-minute duration threshold."
+            ),
+            "Why": (
+                "The targets share a pre-fight UFC-prediction theme, are "
+                "interpretable, and can be consistently defined from the data."
+            ),
+            "Again?": (
+                "Mostly yes. We would consider a duration-regression model after "
+                "evaluating its error carefully."
+            ),
+            "AI check": (
+                "AI suggested target definitions. We verified that each target "
+                "could be created without using future information."
+            ),
+        },
+        {
+            "Decision": "Leakage prevention",
+            "Alternatives": (
+                "Use same-fight statistics; use career averages including the "
+                "current fight; use lagged pre-fight averages."
+            ),
+            "Choice": (
+                "Created record, recent-form, and performance features using only "
+                "bouts before the bout being predicted."
+            ),
+            "Why": (
+                "Same-fight statistics are only known after the outcome and would "
+                "make the model unrealistically strong."
+            ),
+            "Again?": (
+                "Yes. Leakage prevention is essential for a realistic prediction model."
+            ),
+            "AI check": (
+                "AI suggested shifting statistics by one fight. We checked that "
+                "historical averages are calculated after `shift()`."
+            ),
+        },
+        {
+            "Decision": "Train/test split",
+            "Alternatives": (
+                "Random split; cross-validation only; chronological split."
+            ),
+            "Choice": (
+                "Used the earliest 80% of event dates for training and newest "
+                "20% for held-out testing."
+            ),
+            "Why": (
+                "This better matches the real task of using past fights to predict "
+                "later fights."
+            ),
+            "Again?": (
+                "Yes. With more time, we would add rolling time-based cross-validation."
+            ),
+            "AI check": (
+                "AI suggested a time-based split. We confirmed that every test date "
+                "occurs on or after the cutoff."
+            ),
+        },
+        {
+            "Decision": "Models and baseline",
+            "Alternatives": (
+                "Use one model; use a complex deep-learning model; compare a "
+                "baseline, Logistic Regression, Gradient Boosting, and Random Forest."
+            ),
+            "Choice": (
+                "Compared a constant-probability baseline with Logistic Regression "
+                "Gradient Boosting, and Random Forest for every question."
+            ),
+            "Why": (
+                "The baseline shows whether a model learns beyond the historical rate. "
+                "Logistic Regression is interpretable, while Gradient Boosting and "
+                "Random Forest can capture nonlinear patterns."
+            ),
+            "Again?": (
+                "Yes. We would tune hyperparameters with time-aware validation "
+                "before trying more advanced models."
+            ),
+            "AI check": (
+                "AI suggested the model types and metrics. We retained them because "
+                "the team can explain their purpose and compared them on the same test period."
+            ),
+        },
+        {
+            "Decision": "YOLO pose analysis",
+            "Alternatives": (
+                "Add pose metrics directly to winner model; exclude video; treat "
+                "pose analysis as exploratory."
+            ),
+            "Choice": (
+                "Kept YOLO pose analysis separate from the outcome-prediction models."
+            ),
+            "Why": (
+                "We do not yet have a large, consistently labeled collection of "
+                "fight videos with pre-fight pose features."
+            ),
+            "Again?": (
+                "Yes. The next step is to build a labeled video dataset and test "
+                "whether pose features improve held-out prediction."
+            ),
+            "AI check": (
+                "AI suggested a pose-analysis tab. We label its measures as "
+                "exploratory 2D estimates, not validated model features."
+            ),
+        },
     ]
-    for number, (title, choice, why, alternatives, ai_check, revisit) in enumerate(decisions, start=1):
-        st.subheader(f"{number}. {title}")
-        choice_column, rationale_column = st.columns(2)
-        choice_column.markdown(f"**Choice**  \n{choice}")
-        rationale_column.markdown(f"**Why**  \n{why}")
-        st.markdown(f"**Alternatives considered.** {alternatives}")
-        st.markdown(f"**AI suggestion and check.** {ai_check}")
-        st.markdown(f"**Would we make this choice again?** {revisit}")
-        if number < len(decisions):
-            st.divider()
+
+    summary = pd.DataFrame(decisions)[
+        ["Decision", "Choice", "Again?"]
+    ].rename(
+        columns={"Again?": "Would we make this choice again?"}
+    )
+
+    st.subheader("Decision Details")
+
+    for item in decisions:
+        with st.expander(item["Decision"]):
+            st.markdown(f"**Choice**  \n{item['Choice']}")
+            st.markdown(
+                f"**Alternatives considered**  \n{item['Alternatives']}"
+            )
+            st.markdown(f"**Why we chose it**  \n{item['Why']}")
+            st.markdown(
+                f"**Would we make this choice again?**  \n{item['Again?']}"
+            )
+            st.markdown(
+                f"**AI suggestion and how we checked it**  \n{item['AI check']}"
+            )
 
     st.header("Discussion and Conclusions")
+
     st.subheader("What the Five Questions Say Together")
-    st.write("All five questions examine how much publicly available pre-fight UFC information can tell us about a future bout. Our starting assumption was that historical record, recent form, physical characteristics, and prior performance would provide useful but limited signal. The held-out results support the limited-signal part of that assumption when ROC AUC exceeds the 0.500 baseline, but they do not support treating any individual probability as certain.")
+    st.write(
+        "All five questions examine one common theme: how much publicly available "
+        "pre-fight UFC information can tell us about a future bout. Historical "
+        "record, recent form, physical characteristics, and prior performance "
+        "contain useful signal, but the results are not strong enough to treat "
+        "an individual probability as certain."
+    )
+
     st.subheader("What We Would Tell a Potential User")
-    st.write("This website is an exploratory matchup tool, not betting advice or a guarantee. It cannot observe injuries, training camp, weight cuts, game plans, late opponent changes, judging, or changing skill over time.")
+    st.write(
+        "This website is best used as an exploratory matchup tool. It summarizes "
+        "historical differences between fighters and estimates probabilities from "
+        "past UFC patterns. It is not betting advice or a guarantee because important "
+        "factors are missing, including injuries, training camp, weight cuts, game "
+        "plans, late opponent changes, judging, and changing skill over time."
+    )
+
     st.subheader("What We Learned About Predictive Data Science")
-    st.write("Lagged pre-fight features and a chronological holdout make evaluation more credible by preventing future information from leaking into training. Baselines matter, accuracy can mislead for rare outcomes, and pose technology needs a consistently labeled dataset before it becomes a validated model feature.")
+    st.write(
+        "The key lesson was that a model can look useful while still being unrealistic "
+        "if future information leaks into training. Lagged pre-fight features and a "
+        "chronological holdout made the evaluation more credible. We also learned that "
+        "a baseline is necessary and that accuracy alone can be misleading for rare "
+        "outcomes such as submissions. New technology, including YOLO pose estimation, "
+        "only helps if its features are consistently collected and evaluated on data "
+        "the model has never seen."
+    )
+
     st.subheader("Next Steps")
-    st.markdown("""
-    - Add verified rankings, weigh-in information, and injury context.
-    - Use rolling time-based cross-validation.
-    - Continue auditing fighter identities and biography matches.
-    - Build a larger reviewed fight-video dataset before validating pose features.
-    - Compare pre-cutoff predictions with actual outcomes on a dedicated ground-truth page.
-    """)
+    st.markdown(
+        """
+        - Add verified pre-fight rankings, weigh-in information, and injury context.
+        - Use rolling time-based cross-validation.
+        - Audit fighter-name matches and seek stable fighter IDs.
+        - Build a consistently labeled fight-video dataset before using pose features in prediction.
+        - Add a held-out ground-truth page comparing pre-cutoff predictions with actual outcomes.
+        """
+    )
 
 if page=="Overview":overview()
 elif page=="Data and EDA":data_eda()
 elif page=="Predictive questions":predictive_questions()
 elif page=="Footage analysis":footage_analysis()
-elif page=="In-fight prediction":render_in_fight_page(CASE_STUDIES, ROOT, historical_loader=artifacts)
 elif page=="Matchup predictor":matchup_predictor()
 else:decisions_conclusion()
