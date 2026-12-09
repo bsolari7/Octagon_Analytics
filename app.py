@@ -6,7 +6,8 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 from modeling import QUESTIONS, load_artifacts, predict_matchup
-from video_analysis import analyze_fight_video
+from video_analysis import analyze_fight_video, compute_pose_features, summarize_windows, FEATURE_GUIDE
+from in_fight_page import render_in_fight_page
 
 # Replace these four entries before submitting.
 TEAM_MEMBERS = [
@@ -43,17 +44,53 @@ CASE_STUDIES = {
             "KO/TKO?": "Yes", "Submission?": "No", "Lasted 10+ minutes?": "Yes — Round 5",
         },
     },
+    "Maddalena vs. Holland - September 16 2023 (Clip 1)": { # clip that appears in beginning of fight (about 1:50 into original video)
+        "video_path": "assets/videos/welterweight_clip1.mp4",
+        "fighter_a": "Jack Della Maddalena",
+        "fighter_b": "Kevin Holland",
+        "event_date": pd.Timestamp("2023-09-16").date(),
+        "scheduled_rounds": 3,
+        "actual_result": "Jack Della Maddalena defeated Kevin Holland by decision.",
+        "ground_truth": {
+            "Winner": "Jack Della Maddalena", "Finish before decision": "No",
+            "KO/TKO": "No", "Submission?": "No", "Lasted 10+ minutes?": "Yes - Round 3",
+        },
+    },
+    "Maddalena vs. Holland - September 16 2023 (Clip 2)": { # clip that appears midway (about 4:00 into original video)
+            "video_path": "assets/videos/welterweight_clip2.mp4",
+            "fighter_a": "Jack Della Maddalena",
+            "fighter_b": "Kevin Holland",
+            "event_date": pd.Timestamp("2023-09-16").date(),
+            "scheduled_rounds": 3,
+            "actual_result": "Jack Della Maddalena defeated Kevin Holland by decision.",
+            "ground_truth": {
+                "Winner": "Jack Della Maddalena", "Finish before decision": "No",
+                "KO/TKO": "No", "Submission?": "No", "Lasted 10+ minutes?": "Yes - Round 3",
+            },
+        },
+    "Maddalena vs. Holland - September 16 2023 (Clip 3)": { # clip that appears midway (about 6:38 into original video)
+            "video_path": "assets/videos/welterweight_clip3.mp4",
+            "fighter_a": "Jack Della Maddalena",
+            "fighter_b": "Kevin Holland",
+            "event_date": pd.Timestamp("2023-09-16").date(),
+            "scheduled_rounds": 3,
+            "actual_result": "Jack Della Maddalena defeated Kevin Holland by decision.",
+            "ground_truth": {
+                "Winner": "Jack Della Maddalena", "Finish before decision": "No",
+                "KO/TKO": "No", "Submission?": "No", "Lasted 10+ minutes?": "Yes - Round 3",
+            },
+        },
 }
 st.set_page_config(page_title="Octagon Analytics", page_icon="🥊", layout="wide")
 st.markdown("""<style>.block-container{max-width:1200px;padding-top:2rem}.hero{background:linear-gradient(110deg,#121826,#9b111e);border-radius:20px;color:#fff;padding:2.2rem 2.5rem;margin-bottom:1.4rem}.hero h1{margin:0;font-size:2.35rem}.hero p{opacity:.9;margin:.55rem 0 0}</style>""",unsafe_allow_html=True)
 @st.cache_resource(show_spinner="Preparing pre-fight features and evaluating all five questions...")
 def artifacts(): return load_artifacts()
 st.sidebar.title("Octagon Analytics")
-page=st.sidebar.radio("Report navigation",["Overview","Data and EDA","Predictive questions","Footage analysis","Matchup predictor","Decisions and conclusion"])
+page=st.sidebar.radio("Report navigation",["Overview","Data and EDA","Predictive questions","Footage analysis","In-fight prediction","Matchup predictor","Decisions and conclusion"])
 st.sidebar.caption("DATA 3301 final project - website report")
 # Video case studies do not depend on the tabular models, so they remain available
 # immediately after a cold deployment.
-data=None if page=="Footage analysis" else artifacts()
+data=None if page in ["Footage analysis", "In-fight prediction"] else artifacts()
 def pct(x): return "Not available" if pd.isna(x) else f"{x:.1%}"
 
 @st.cache_data(show_spinner=False)
@@ -69,7 +106,7 @@ def overview():
 
 Our primary question is which fighter is more likely to win a hypothetical matchup. We also test four bout-level questions about finish type and duration. Logistic regression provides an interpretable benchmark, while gradient boosting and random forest capture nonlinear relationships in different ways. The interactive matchup tool applies all five trained questions to a selected matchup.
 
-Across questions, the site emphasizes held-out performance and uncertainty rather than treating a probability as a guarantee. The footage tab is a separate feasibility study: YOLO can estimate 2D pose from uploaded clips, but those video metrics are not yet validated features in the outcome models.""")
+Across questions, the site emphasizes held-out performance and uncertainty rather than treating a probability as a guarantee. The footage tab extracts 2D pose measurements. A dedicated five-clip in-fight experiment joins reviewed pre-cutoff pose measurements with pre-fight CSV statistics and compares historical, pose, and combined winner models. Its predictions and evaluation appear on the In-fight prediction page.""")
     st.header("Questions and headline results")
     results=data["scores"].copy(); best=results.loc[results.groupby("Question")["ROC AUC"].idxmax(),["Question","Approach","ROC AUC","Accuracy"]].copy()
     best["ROC AUC"]=best["ROC AUC"].map(lambda x:f"{x:.3f}");best["Accuracy"]=best["Accuracy"].map(lambda x:f"{x:.3f}")
@@ -126,30 +163,16 @@ def data_eda():
 
 def predictive_questions():
     st.title("Predictive questions: design, implementation, and results");st.write("All approaches use the same chronological holdout. Each question compares a constant-probability baseline, Logistic Regression, Gradient Boosting, and Random Forest on held-out data.")
-    raw_results=data["scores"].copy()
-    results=raw_results.copy()
+    results=data["scores"].copy()
     for column in ["Accuracy","ROC AUC","Brier score"]:results[column]=results[column].map(lambda x:f"{x:.3f}")
     results["Positive rate"]=results["Positive rate"].map(lambda x:f"{x:.1%}")
-    best=raw_results.loc[raw_results.groupby("Question")["ROC AUC"].idxmax()].set_index("Question")
-    short_titles={"win":"Winner","finish":"Finish","ko":"KO/TKO","submission":"Submission","long":"10+ minutes"}
-    st.subheader("Held-out results at a glance")
-    question_items=list(QUESTIONS.items())
-    for start in range(0,len(question_items),3):
-        cards=st.columns(3)
-        for card,(key,detail) in zip(cards,question_items[start:start+3]):
-            row=best.loc[detail["title"]]
-            card.markdown(f"**{short_titles[key]}**")
-            card.metric("Best ROC AUC",f"{row['ROC AUC']:.3f}")
-            card.caption(f"{row['Approach']}  |  Brier {row['Brier score']:.3f}  |  n = {int(row['Test rows']):,}")
-    st.caption("Each card identifies the strongest held-out approach by ROC AUC. Brier score measures probability accuracy, where lower is better.")
-    st.subheader("Detailed model comparison by question")
+    st.subheader("Table 1. Held-out model comparison");st.table(results.style.hide(axis="index"));st.caption("ROC AUC measures probability ranking; Brier score measures probability accuracy, with lower values better. The baseline predicts the training positive rate for every test observation.")
     for key,detail in QUESTIONS.items():
         st.subheader(detail["title"])
         st.markdown(f"**Question and target.** {detail['description']} The positive class is **{detail['target']}**.")
         st.markdown("**Features.** " + ("Fighter-minus-opponent differences in prior UFC bouts, smoothed win rate, recent form, age, size, and lagged striking/grappling/control averages." if key=="win" else "Pre-fight red/blue values plus their differences for the same record, form, size, and lagged performance variables. No same-fight statistic is used as a predictor."))
         st.markdown("**Design and implementation.** Time-based splitting simulates predicting later bouts from earlier data. Median imputation and scaling occur inside model pipelines after splitting to prevent test-data leakage.")
-        detail_results=results.loc[results.Question.eq(detail["title"])].drop(columns="Question")
-        st.table(detail_results.style.hide(axis="index"))
+        st.table(results.loc[results.Question.eq(detail["title"])].style.hide(axis="index"))
         st.markdown("**Interpretation and limits.** These results estimate prediction from available historical UFC records only. They cannot establish causes and may shift across eras or competition levels.")
     st.subheader("Approaches tried and retained");st.markdown("The baseline tests whether models beat a constant historical rate. Logistic Regression is the interpretable linear benchmark. Gradient Boosting captures modest nonlinear effects and interactions by adding shallow trees sequentially. Random Forest averages many regularized trees trained on bootstrap samples, providing a second nonlinear check. Betting odds were considered but excluded from the primary models because the project aims to evaluate athlete-history information rather than reproduce market expectations.")
 
@@ -182,34 +205,96 @@ def matchup_predictor():
     st.subheader("Pre-fight profile used by the models");st.table(profile.style.hide(axis="index"));st.warning("Educational estimate from historical patterns, not betting advice or a guaranteed outcome.")
 
 def footage_analysis():
-    st.title("YOLO pose feasibility study");st.markdown("This page tests whether usable 2D pose information can be extracted from fight video. It is not connected to outcome models because the project does not have a consistently labeled, held-out fight-video dataset.")
-    st.subheader("Featured footage case studies")
-    selected_case=st.selectbox("Choose a featured case",list(CASE_STUDIES),key="footage_case")
-    case=CASE_STUDIES[selected_case];case_path=ROOT/case["video_path"]
-    featured_video=None
-    if case_path.exists():
-        featured_video=read_case_study_video(case_path)
+    st.title("YOLO pose and movement analysis")
+    st.write("Extract joint positions and compare arm, leg, and torso movement across reviewed video segments.")
+    selected_case = st.selectbox("Choose a featured case", list(CASE_STUDIES), key="footage_case")
+    case = CASE_STUDIES[selected_case]
+    case_path = ROOT / case["video_path"]
+    featured_video = read_case_study_video(case_path) if case_path.exists() else None
+    if featured_video is not None:
         st.video(featured_video)
-        st.caption(f"{case['fighter_a']} vs. {case['fighter_b']} — {case['event_date']:%B %d, %Y}. {case['actual_result']}")
+        st.caption(f"{case['fighter_a']} vs. {case['fighter_b']} — {case['event_date']}. {case['actual_result']}")
     else:
-        st.warning(f"Add `{case['video_path']}` to the repository to display this featured case study.")
-    st.subheader("Analyze footage")
-    clip=st.file_uploader("Or upload a different short fight clip",type=["mp4","mov","avi","mkv"]);c1,c2,c3=st.columns(3);sample=c1.select_slider("Pose samples per second",options=[1,2,3,5],value=2);duration=c2.select_slider("Maximum seconds to analyze",options=[15,30,60,120],value=60);confidence=c3.select_slider("Detection confidence",options=[.3,.4,.5,.6],value=.5)
-    analyze_featured=st.button("Analyze featured case with YOLO Pose",type="primary",disabled=featured_video is None)
-    analyze_upload=st.button("Analyze uploaded video with YOLO Pose",disabled=clip is None)
-    if analyze_featured or analyze_upload:
-        video_bytes=featured_video if analyze_featured else clip.getvalue()
-        suffix=".mp4" if analyze_featured else os.path.splitext(clip.name)[1]
+        st.info(f"Add {case['video_path']} to display this case study.")
+    clip = st.file_uploader("Or upload a fight clip", type=["mp4", "mov", "avi", "mkv"])
+    left, right = st.columns(2)
+    start_seconds = left.number_input("Start time in input video (seconds)", min_value=0.0, value=0.0)
+    duration = right.select_slider("Maximum seconds to analyze", options=[5, 10, 15, 30, 60, 120], value=15)
+    sample = left.select_slider("Saved pose samples per second", options=[2, 5, 10, 15, 30], value=15)
+    confidence = right.select_slider("Person detection confidence", options=[.3, .4, .5, .6], value=.5)
+    st.caption("Tracking processes every frame. The sampling setting controls saved poses and the overlay. Start with a short excerpt.")
+    featured = st.button("Analyze featured case", disabled=featured_video is None)
+    uploaded = st.button("Analyze uploaded clip", disabled=clip is None)
+    if featured or uploaded:
+        video_bytes = featured_video if featured else clip.getvalue()
+        video_id = case_path.stem if featured else Path(clip.name).stem
+        suffix = case_path.suffix if featured else Path(clip.name).suffix
+        st.session_state.pop("pose", None)
         try:
-            with st.spinner("Analyzing video..."):st.session_state["pose"]=analyze_fight_video(video_bytes,suffix,sample,duration,confidence);st.session_state["pose_name"]=f"{selected_case if analyze_featured else os.path.splitext(clip.name)[0]}_pose_overlay.mp4"
-        except Exception as error:st.error(f"Video analysis could not run: {error}")
-    result=st.session_state.get("pose")
-    if result:
-        a,b,c=st.columns(3);a.metric("Seconds analyzed",f"{result['duration']:.1f}");b.metric("Pose samples",result["sampled"]);c.metric("Detection rate",f"{result['detection_rate']:.0%}");st.video(result["video"]);st.download_button("Download pose-overlay video",result["video"],st.session_state.get("pose_name","pose_overlay.mp4"),"video/mp4")
-        report=result["subjects"].copy()
-        for col in report.columns[2:]:report[col]=report[col].map(lambda x:"Not available" if pd.isna(x) else f"{x:.2f}")
-        st.dataframe(report,hide_index=True,use_container_width=True)
-    st.info("2D angles and movement depend on camera angle, zoom, occlusion, and temporary tracker-ID swaps. A next study would label many clips, extract the same features, and test whether they improve held-out performance beyond historical statistics.")
+            with st.spinner("Tracking poses and creating the excerpt..."):
+                st.session_state["pose"] = analyze_fight_video(
+                    video_bytes, suffix, sample, duration, confidence,
+                    start_seconds=start_seconds, video_id=video_id,
+                )
+                st.session_state.setdefault("in_fight_analyses", {})[video_id] = st.session_state["pose"]
+        except Exception as error:
+            st.error(f"Video analysis could not run: {error}")
+    result = st.session_state.get("pose")
+    if result is None:
+        return
+    if result.get("video_encoding") != "h264-yuv420p-faststart-v1":
+        st.info("Run the analysis again to create the H.264 video and updated feature tables.")
+        return
+    st.subheader(f"Analysis of {result['video_id']} from {result['start_seconds']:.2f}s")
+    a, b, c = st.columns(3)
+    a.metric("Seconds analyzed", f"{result['duration']:.1f}")
+    b.metric("Saved frames", result["sampled"])
+    c.metric("Detection rate", f"{result['detection_rate']:.0%}")
+    with st.expander("How to read the results", expanded=True):
+        st.write("Each pose row represents one detected person in one saved frame. Each feature row describes one tracked person at that time. Each window row summarizes up to one second of that track within a reviewed segment.")
+        st.dataframe(pd.DataFrame(FEATURE_GUIDE), hide_index=True, use_container_width=True)
+        st.markdown("""
+- **Scale.** One torso length is the image distance between the midpoint of both shoulders and the midpoint of both hips. A relative limb speed of 2 means the normalized limb vector changes at 2 torso lengths per input-video second. Camera perspective and pose-estimation noise affect these values.
+- **Sides.** Left/right refer to the person's anatomy. Reviewed orthodox segments map left to lead and right to rear. Southpaw segments reverse that mapping. Unknown stance leaves lead/rear columns empty.
+- **Confidence and missing values.** Joints below 0.35 confidence are excluded. A blank means the measurement could not be calculated, including at the start of a track or segment. Zero means a valid calculation found zero movement. Confidence measures the pose model's certainty about a joint.
+- **Window summaries.** A column ending in `_median` is the middle valid value in that window. `_p90` is its 90th percentile and emphasizes higher values. `_valid_samples` counts the values supporting that statistic. Windows with few observations need review.
+- **Quality.** `valid_joint_fraction` is the fraction of the 17 joints meeting the confidence threshold. Detection rate is the fraction of saved frames containing any detected person, including referees or spectators. It does not measure correct fighter identity. The track table's pose samples count observations of each anonymous ID.
+- **Timing.** Use `sample_start_s` and `sample_end_s` to locate the actual observations. Window boundaries are nominal one-second bins, so a segment can occupy only part of a window. Check playback speed and split reviewed segments at every camera cut, identity error, or stance change before interpreting movement.
+- **Prediction.** These tables describe observed 2D movement. Establishing punch counts, successful defense, reaction time, or winner-prediction accuracy requires reviewed labels and evaluation. The matchup predictor uses historical statistics. The In-fight prediction page trains separate Random Forest and gradient boosting models on reviewed pose features.
+""")
+    st.video(result["video"], format="video/mp4")
+    st.download_button("Download annotated excerpt", result["video"], f"{result['video_id']}_pose_overlay.mp4", "video/mp4")
+    st.dataframe(result["subjects"], hide_index=True, use_container_width=True)
+    st.download_button("Download all joints and confidence", result["poses"].to_csv(index=False), f"{result['video_id']}_poses.csv", "text/csv")
+    st.write("Review the overlay to identify fighters and stance. Split a segment at every camera cut, identity error, or stance change. Unlisted tracks and times are excluded when a review CSV is provided.")
+    st.caption("Review CSV columns: video_id, track_id, start_s, end_s, fighter, stance. Use source-video seconds, an exclusive end time, and orthodox, southpaw, or unknown for stance.")
+    segment_file = st.file_uploader("Reviewed fighter segments (CSV)", type=["csv"], key=f"segments_{result['video_id']}")
+    segments = None
+    if segment_file is not None:
+        try:
+            segments = pd.read_csv(segment_file)
+            if not segments.video_id.eq(result["video_id"]).all():
+                raise ValueError("Every review row must match the analyzed video_id.")
+        except Exception as error:
+            st.error(f"Review CSV could not be read: {error}")
+            return
+    else:
+        st.info("Showing anonymous left/right features. Reviewed segments enable fighter names and lead/rear features. Review camera cuts before interpreting movement speeds.")
+    try:
+        features = compute_pose_features(result["poses"], segments, max_gap_s=1.5 / result["sample_fps"])
+        windows = summarize_windows(features)
+    except ValueError as error:
+        st.error(str(error))
+        return
+    st.subheader("Movement features in one-second windows")
+    st.caption("Speeds use torso lengths per input-video second, angles use degrees, and hand-to-head distance uses torso lengths. Check edited playback speed and camera cuts before comparing clips.")
+    if windows.empty:
+        st.info("No tracked poses match the reviewed segments.")
+    st.dataframe(windows, hide_index=True, use_container_width=True)
+    st.download_button("Download per-sample features", features.to_csv(index=False), f"{result['video_id']}_features.csv", "text/csv")
+    st.download_button("Download window features", windows.to_csv(index=False), f"{result['video_id']}_windows.csv", "text/csv")
+    st.caption("Open In-fight prediction to review this clip, choose a pre-outcome cutoff, and add its features to the dedicated video-model dataset.")
+
 
 def decisions_conclusion():
     st.title("Decisions, Reflection, and Conclusions")
@@ -342,7 +427,7 @@ def decisions_conclusion():
                 "baseline, Logistic Regression, Gradient Boosting, and Random Forest."
             ),
             "Choice": (
-                "Compared a constant-probability baseline with Logistic Regression, "
+                "Compared a constant-probability baseline with Logistic Regression "
                 "Gradient Boosting, and Random Forest for every question."
             ),
             "Why": (
@@ -366,36 +451,42 @@ def decisions_conclusion():
                 "pose analysis as exploratory."
             ),
             "Choice": (
-                "Kept YOLO pose analysis separate from the outcome-prediction models."
+                "Added a dedicated in-fight experiment trained on reviewed pose observations before a selected cutoff."
             ),
             "Why": (
-                "We do not yet have a large, consistently labeled collection of "
-                "fight videos with pre-fight pose features."
+                "Pose observations arrive during the fight. Their target, timing, and evaluation need a dedicated dataset and split."
             ),
             "Again?": (
                 "Yes. The next step is to build a labeled video dataset and test "
                 "whether pose features improve held-out prediction."
             ),
             "AI check": (
-                "AI suggested a pose-analysis tab. We label its measures as "
-                "exploratory 2D estimates, not validated model features."
+                "AI assisted with pose extraction and a dedicated in-fight training workflow. We review identities, cutoffs, and timing and report the independent bout counts."
             ),
         },
     ]
 
-    st.subheader("Decision details")
-    for number, item in enumerate(decisions, start=1):
-        st.markdown(f"### {number}. {item['Decision']}")
-        choice, rationale = st.columns(2)
-        with choice:
+    summary = pd.DataFrame(decisions)[
+        ["Decision", "Choice", "Again?"]
+    ].rename(
+        columns={"Again?": "Would we make this choice again?"}
+    )
+
+    st.subheader("Decision Details")
+
+    for item in decisions:
+        with st.expander(item["Decision"]):
             st.markdown(f"**Choice**  \n{item['Choice']}")
-        with rationale:
+            st.markdown(
+                f"**Alternatives considered**  \n{item['Alternatives']}"
+            )
             st.markdown(f"**Why we chose it**  \n{item['Why']}")
-        st.markdown(f"**Alternatives considered.** {item['Alternatives']}")
-        st.markdown(f"**Would we make this choice again?** {item['Again?']}")
-        st.markdown(f"**AI suggestion and how we checked it.** {item['AI check']}")
-        if number < len(decisions):
-            st.divider()
+            st.markdown(
+                f"**Would we make this choice again?**  \n{item['Again?']}"
+            )
+            st.markdown(
+                f"**AI suggestion and how we checked it**  \n{item['AI check']}"
+            )
 
     st.header("Discussion and Conclusions")
 
@@ -443,5 +534,6 @@ if page=="Overview":overview()
 elif page=="Data and EDA":data_eda()
 elif page=="Predictive questions":predictive_questions()
 elif page=="Footage analysis":footage_analysis()
+elif page=="In-fight prediction":render_in_fight_page(CASE_STUDIES, ROOT, historical_loader=artifacts)
 elif page=="Matchup predictor":matchup_predictor()
 else:decisions_conclusion()
