@@ -237,19 +237,22 @@ def encode_browser_video(source, destination):
 
 
 def analyze_fight_video(video_bytes, suffix, sample_fps=15, max_seconds=60, confidence=.5,
-                       *, start_seconds=0, video_id="clip"):
-    """Track every decoded frame; save poses and overlays at the requested rate.
+                       *, start_seconds=0, video_id="clip", track_fps=10, progress=None):
+    """Extract poses efficiently while retaining a continuous overlay video.
 
-    Uses a fresh tracker per call. Missing tracker IDs stay missing. The annotated
-    output covers the selected excerpt; CSV timestamps remain source-video times.
+    YOLO runs at ``track_fps`` rather than every source frame. Pose rows for
+    movement features are retained at ``sample_fps``. The output is a complete
+    annotated excerpt at the tracking rate, not a collection of still frames.
     """
     _ffmpeg_executable()
     import cv2
     from ultralytics import YOLO
 
-    numeric = [sample_fps, max_seconds, confidence, start_seconds]
-    if not np.isfinite(numeric).all() or sample_fps <= 0 or max_seconds <= 0 or start_seconds < 0 or not 0 <= confidence <= 1:
-        raise ValueError("Use positive sample rate/duration, nonnegative start, and confidence in [0, 1].")
+    if track_fps is None:
+        track_fps = 10
+    numeric = [sample_fps, max_seconds, confidence, start_seconds, track_fps]
+    if not np.isfinite(numeric).all() or sample_fps <= 0 or max_seconds <= 0 or track_fps <= 0 or start_seconds < 0 or not 0 <= confidence <= 1:
+        raise ValueError("Use positive sample/tracking rates and duration, nonnegative start, and confidence in [0, 1].")
     if suffix.lower() not in (".mp4", ".mov", ".avi", ".mkv"):
         raise ValueError("Use MP4, MOV, AVI, or MKV.")
     with tempfile.TemporaryDirectory(prefix="octagon_pose_") as directory:
@@ -267,6 +270,7 @@ def analyze_fight_video(video_bytes, suffix, sample_fps=15, max_seconds=60, conf
             if not np.isfinite(fps) or fps <= 0 or min(width, height) <= 0:
                 raise ValueError("The video needs readable dimensions and frame rate.")
             step = max(1, round(fps / sample_fps))
+            track_step = max(1, round(fps / track_fps))
             first = int(start_seconds * fps)
             last = int((start_seconds + max_seconds) * fps)
             # Sequential decoding gives an exact frame origin for CSV timestamps.
@@ -274,7 +278,9 @@ def analyze_fight_video(video_bytes, suffix, sample_fps=15, max_seconds=60, conf
                 ok, _ = capture.read()
                 if not ok:
                     raise ValueError("Start time is beyond the readable video.")
-            writer = cv2.VideoWriter(str(destination), cv2.VideoWriter_fourcc(*"mp4v"), fps / step, (width, height))
+            writer = cv2.VideoWriter(
+                str(destination), cv2.VideoWriter_fourcc(*"mp4v"), fps / track_step, (width, height)
+            )
             if not writer.isOpened():
                 raise RuntimeError("Could not create the annotated video.")
             model = YOLO("yolo26n-pose.pt")
@@ -284,13 +290,21 @@ def analyze_fight_video(video_bytes, suffix, sample_fps=15, max_seconds=60, conf
                 if not ok:
                     break
                 decoded += 1
+                if progress is not None and decoded % 15 == 0:
+                    progress(min(1.0, decoded / max(1, last - first)))
+                offset = frame_index - first
+                is_sample = offset % step == 0
+                is_track = offset % track_step == 0
+                if not is_sample and not is_track:
+                    continue
                 output = model.track(image, persist=True, tracker="bytetrack.yaml", classes=[0], conf=confidence, verbose=False)[0]
-                if (frame_index - first) % step:
+                if is_track:
+                    overlay = output.plot()
+                    cv2.putText(overlay, f"Source time {frame_index / fps:.2f}s", (18, 34), cv2.FONT_HERSHEY_SIMPLEX, .8, (255, 255, 255), 2, cv2.LINE_AA)
+                    writer.write(overlay)
+                if not is_sample:
                     continue
                 sampled += 1
-                overlay = output.plot()
-                cv2.putText(overlay, f"Source time {frame_index / fps:.2f}s", (18, 34), cv2.FONT_HERSHEY_SIMPLEX, .8, (255, 255, 255), 2, cv2.LINE_AA)
-                writer.write(overlay)
                 if output.keypoints is None or not len(output.keypoints):
                     continue
                 detected += 1
@@ -321,5 +335,5 @@ def analyze_fight_video(video_bytes, suffix, sample_fps=15, max_seconds=60, conf
                 "video_encoding": "h264-yuv420p-faststart-v1", "subjects": subjects, "poses": poses,
                 "sampled": sampled, "detection_rate": detected / sampled,
                 "people_per_sample": len(poses) / sampled, "duration": decoded / fps,
-                "source_fps": fps, "sample_fps": fps / step,
+                "source_fps": fps, "sample_fps": fps / step, "track_fps": fps / track_step,
                 "start_seconds": first / fps, "video_id": video_id}
