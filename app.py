@@ -229,7 +229,7 @@ METRICS = {
     "ROC AUC": "How well the model ranks positive cases above negative cases (0.500 is chance-level ranking). Higher is better.",
     "Brier score": "Mean squared probability error. Lower is better, because overconfident errors are penalized more.",
 }
-APPROACH_COLORS={"Baseline":"#9c9c9c","Logistic regression":"#257de0","Gradient boosting":"#f47230","Random forest":"#00b894"}
+APPROACH_COLORS={"Baseline":"#9c9c9c","Logistic regression":"#257de0","Gradient boosting":"#f47230","Random forest":"#52A311"}
 SHORT_QUESTION_LABELS=["1. Winner","2. Finish","3. KO/TKO","4. Submission","5. Duration"]
 def metric_chart(scores,metric):
     order=list(APPROACH_COLORS)
