@@ -36,8 +36,10 @@ def main() -> None:
         for sample, duration, confidence in SETTINGS:
             target = OUTPUT / f"{source.stem}__s{sample}_d{duration}_c{confidence}_t{TRACK_FPS}.joblib"
             started = time.time()
-            result = analyze_fight_video(source.read_bytes(), source.suffix, sample, duration, confidence,
-                                         track_fps=TRACK_FPS)
+            result = analyze_fight_video(
+                source.read_bytes(), source.suffix, sample, duration, confidence,
+                video_id=source.stem, track_fps=TRACK_FPS,
+            )
             # Plain Python values only, so the file loads under any pandas/numpy version.
             portable = {key: value.to_dict(orient="list") if isinstance(value, pd.DataFrame)
                         else int(value) if isinstance(value, int) and not isinstance(value, bool)
