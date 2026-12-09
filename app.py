@@ -251,7 +251,17 @@ def footage_analysis():
     c.metric("Detection rate", f"{result['detection_rate']:.0%}")
     with st.expander("How to read the results", expanded=True):
         st.write("Each pose row represents one detected person in one saved frame. Each feature row describes one tracked person at that time. Each window row summarizes up to one second of that track within a reviewed segment.")
-        st.dataframe(pd.DataFrame(FEATURE_GUIDE), hide_index=True, use_container_width=True)
+        st.markdown("#### Measurement guide")
+        for number, guide in enumerate(pd.DataFrame(FEATURE_GUIDE).to_dict("records"), start=1):
+            st.markdown(f"**{number}. {guide['Measurement']}**")
+            calculation, meaning = st.columns([1.45, 1])
+            with calculation:
+                st.markdown(f"**Calculation.** {guide['Calculation']}")
+            with meaning:
+                st.markdown(f"**Units.** {guide['Units']}")
+                st.markdown(f"**Interpretation.** {guide['Interpretation']}")
+            if number < len(FEATURE_GUIDE):
+                st.divider()
         st.markdown("""
 - **Scale.** One torso length is the image distance between the midpoint of both shoulders and the midpoint of both hips. A relative limb speed of 2 means the normalized limb vector changes at 2 torso lengths per input-video second. Camera perspective and pose-estimation noise affect these values.
 - **Sides.** Left/right refer to the person's anatomy. Reviewed orthodox segments map left to lead and right to rear. Southpaw segments reverse that mapping. Unknown stance leaves lead/rear columns empty.
