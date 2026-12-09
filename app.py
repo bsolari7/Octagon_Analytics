@@ -266,6 +266,8 @@ def predictive_questions():
         with tab:
             st.markdown(f"**{metric}:** {METRICS[metric]}")
             st.altair_chart(metric_chart(raw_results, metric), use_container_width=True)
+    with st.expander("Show complete held-out results table"):
+        st.table(results.style.hide(axis="index"))
     why = {
         "win": "Winner prediction is the website's central matchup question and tests whether pre-fight differences distinguish the two fighters.",
         "finish": "Finish prediction distinguishes bouts likely to need a judges' decision from bouts likely to end early.",
