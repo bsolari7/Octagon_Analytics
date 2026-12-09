@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parent
 MODEL_CACHE_PATH = ROOT / "model_artifacts.joblib"
 # Changing this value ensures deployment never reuses a cache trained before
 # Random Forest was added.
-MODEL_CACHE_VERSION = "fighter-ids-heldout-cases-random-forest-v2"
+MODEL_CACHE_VERSION = "fighter-ids-heldout-cases-random-forest-v3"
 STAT_COLUMNS = ["sig_str_landed", "td_landed", "knockdowns", "sub_att", "ctrl_seconds"]
 BASE_FEATURES = [
     "pre_bouts", "pre_win_pct", "last_3_win_pct", "age", "height_inches",
@@ -251,7 +251,7 @@ def _assign_fighter_ids(frame: pd.DataFrame, bios: pd.DataFrame) -> pd.DataFrame
     return resolved
 
 
-def _build_history() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def _build_history() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
     bios = _load_bios()
     raw = pd.read_csv(ROOT / "merged_stats_n_scorecards.csv")
     raw.columns = raw.columns.str.strip().str.lower()
@@ -303,10 +303,19 @@ def _build_history() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
     history["opponent_id"] = opponent_ids["fighter_id"].to_numpy()
     history["opponent_identity_status"] = opponent_ids["identity_status"].to_numpy()
     # Keep unresolved names out of model construction rather than combining two careers.
-    history = history.loc[
-        ~history["fighter_id"].str.endswith("__UNRESOLVED")
-        & ~history["opponent_id"].str.endswith("__UNRESOLVED")
-    ].copy()
+    unresolved = (
+        history["fighter_id"].str.endswith("__UNRESOLVED")
+        | history["opponent_id"].str.endswith("__UNRESOLVED")
+    )
+    identity_counts = history["identity_status"].value_counts()
+    join_diagnostics = {
+        "Fighter perspectives before identity filtering": len(history),
+        "Unique-name biography matches": int(identity_counts.get("unique_name", 0)),
+        "Duplicate-name perspectives resolved by division": int(identity_counts.get("division_resolved", 0)),
+        "Perspectives without biography match": int(identity_counts.get("no_bio_match", 0)),
+        "Fights dropped for ambiguous duplicate identity": int(history.loc[unresolved, "fight_id"].nunique()),
+    }
+    history = history.loc[~unresolved].copy()
     history = history.sort_values(["fighter_id", "event_date", "fight_id"]).reset_index(drop=True)
 
     summaries = []
@@ -318,7 +327,7 @@ def _build_history() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
 
     history = history.merge(bios.drop(columns=["name", "fighter_key"]), on="fighter_id", how="left")
     history["age"] = (history["event_date"] - history["dob"]).dt.days / 365.25
-    return raw, valid, history, bios
+    return raw, valid, history, bios, join_diagnostics
 
 
 def _build_tables(history: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -411,7 +420,7 @@ def load_artifacts() -> dict:
         except Exception:
             # An incompatible cache is safely replaced after the fresh retraining below.
             pass
-    raw, valid, history, bios = _build_history()
+    raw, valid, history, bios, join_diagnostics = _build_history()
     fighter, fight = _build_tables(history)
     cutoff, _, _ = _chronological_split(fight)
     live_models, test_models, scores = {}, {}, []
@@ -478,7 +487,7 @@ def load_artifacts() -> dict:
         "Debut fights excluded": len(valid) - len(fight), "Modeled fights": len(fight),
         "Train bio missing %": fighter.loc[fighter["event_date"] < cutoff, "height_inches"].isna().mean() * 100,
         "Test bio missing %": fighter.loc[fighter["event_date"] >= cutoff, "height_inches"].isna().mean() * 100,
-        "Duplicate-name bouts resolved by division": int(history["identity_status"].eq("division_resolved").sum() / 2),
+        **join_diagnostics,
     }
     artifacts = {
         "raw": raw, "valid": valid, "history": history, "bios": bios,
