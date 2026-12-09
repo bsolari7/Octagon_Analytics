@@ -1,4 +1,4 @@
-LIVE WEBSITE URL: Replace this line with your deployed Streamlit URL before submission.
+LIVE WEBSITE URL: https://octagonanalytics.streamlit.app/
 
 # Octagon Analytics - DATA 3301 Final Project Website
 
@@ -15,7 +15,7 @@ python -m streamlit run app.py
 
 ## Files and order
 
-1. `app.py` is the website entry point and report narrative. Replace `TEAM_MEMBERS` before submission.
+1. `app.py` is the website entry point and report narrative.
 2. `modeling.py` loads the supplied CSVs, creates leakage-aware pre-fight features, evaluates five questions on a chronological holdout, and powers the matchup tool.
 3. `video_analysis.py` runs exploratory YOLO pose analysis for uploaded clips. It is intentionally separate from the outcome models.
 4. `merged_stats_n_scorecards.csv` and `fighters_raw.csv` are required for the site. The remaining CSVs and notebooks document source data and exploratory work.
