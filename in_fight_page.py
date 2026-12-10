@@ -363,8 +363,8 @@ def render_in_fight_page(cases, root, historical_loader=None):
         artifact = fit["artifact"]
         st.write(f"Training uses {len(artifact['train_bouts'])} bouts before {artifact['cutoff']:%Y-%m-%d}. Testing uses {len(artifact['test_bouts'])} later bouts. Every clip from a bout stays in that bout's split.")
         st.info("Five-clip feasibility study. Interpret the scores using the train/test bout counts above. Mirroring fighter order balances its presentation during training and keeps the same total weight per bout. Each model uses min_samples_leaf=1 so it can learn from this small demonstration; the remaining model and preprocessing settings come from modeling.py.")
-        st.dataframe(artifact["scores"], hide_index=True, use_container_width=True)
-        st.caption("Accuracy is the fraction of held-out bouts classified correctly. Brier score and log loss assess probability error, with lower values better. ROC AUC is shown only when the held-out labels contain both classes. The 0.5 baseline gives equal win probability to both fighters.")
+        st.dataframe(artifact["scores"].drop(columns=["ROC AUC"]), hide_index=True, use_container_width=True)
+        st.caption("Accuracy is the fraction of held-out bouts classified correctly. Brier score and log loss assess probability error, with lower values better. The 0.5 baseline gives equal win probability to both fighters.")
         with st.expander("Which measurements did the models use?"):
             st.write("Every input is Fighter A minus Fighter B. Pose models use pre-cutoff movement summaries, historical models use the matched pre-fight CSV differences, and combined models use both. A positive lead_wrist_speed_median difference means Fighter A had higher median lead-hand movement. Unknown stance leaves lead/rear measurements missing.")
             st.dataframe(artifact["feature_importance"].sort_values(["Model", "Training importance"], ascending=[True, False]), hide_index=True, use_container_width=True)
